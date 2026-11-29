@@ -13,7 +13,6 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;600;700&display=swap">
-<script src="config.js"></script>
 <style>
 /* Layout: office ledger — header with counts, left list of files, right a file's routing slip (timeline of who it reached and who signed). */
 :root{
@@ -221,10 +220,11 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
       <h1>نظام متابعة المعاملات</h1>
       <p class="muted">متابعة مسار المعاملات بين الأقسام، وتوثيق الإحالات والتواقيع وتواريخها.</p>
     </div>
-    <div class="toolbar"><button class="btn" id="helpBtn" type="button">التثبيت كتطبيق</button><button class="btn" id="logoutBtn" type="button" hidden>تسجيل الخروج</button><button class="btn" id="deptBtn" type="button">إدارة الأقسام</button><button class="btn primary" id="newBtn" type="button">+ تسجيل معاملة جديدة</button></div>
+    <div class="toolbar"><button class="btn" id="excelBtn" type="button">تصدير إلى Excel</button><button class="btn" id="backupBtn" type="button">حفظ نسخة احتياطية</button><button class="btn" id="restoreBtn" type="button">استعادة نسخة احتياطية</button><input type="file" id="restoreFile" accept=".json,application/json" hidden><button class="btn" id="deptBtn" type="button">إدارة الأقسام</button><button class="btn primary" id="newBtn" type="button">+ تسجيل معاملة جديدة</button></div>
   </header>
 
   <div id="banner" hidden></div>
+  <div id="exampleNote" class="note info" hidden style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>المعاملات المعروضة حالياً أمثلة توضيحية. عند الجاهزية للاستخدام الفعلي، احذف الأمثلة وابدأ بتسجيل معاملاتكم.</span><button class="btn" id="clearExamples" type="button">حذف الأمثلة والبدء</button></div>
 
   <section class="stats" aria-label="ملخص">
     <button class="stat" type="button" data-f="open"><b class="num" id="cOpen">–</b><span>قيد المتابعة</span></button>
@@ -321,7 +321,7 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
     });
   }
   // ---------- demo mode: sample transactions kept in memory only ----------
-  const DEMO = !API_URL || /[?&]demo\b/.test(location.search);
+  const DEMO = true;   // offline file: data is kept in this browser
   let demoData = null, demoDepts = null;
   function demoSeed(){
     const D = 86400000, H = 3600000, now = Date.now();
@@ -351,8 +351,82 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
         [e(2*H,"create","",ECO,"قسم الأمن السيبراني")]),
     ].map(t => { t.updatedAt = t.history[t.history.length-1].at; return t; });
   }
+  const KEY = "tx-offline-v1";
+  let storageOk = true, hasExamples = false;
+  function loadLocal(){
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { storageOk = false; }
+    if (saved && Array.isArray(saved.txns)){
+      demoData = saved.txns; demoDepts = Array.isArray(saved.depts) && saved.depts.length ? saved.depts : DEPTS.slice(); hasExamples = !!saved.examples;
+    } else {
+      demoData = demoSeed(); demoDepts = DEPTS.slice(); hasExamples = true; saveLocal();
+    }
+  }
+  function saveLocal(){
+    try { localStorage.setItem(KEY, JSON.stringify({version:1, savedAt: Date.now(), examples: hasExamples, txns: demoData, depts: demoDepts})); storageOk = true; }
+    catch { storageOk = false; banner("تعذّر الحفظ في هذا المتصفح. يُرجى فتح الملف في Chrome أو Edge، وحفظ نسخة احتياطية الآن لتجنّب فقدان البيانات."); }
+  }
+  function download(filename, text, type){
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], {type}));
+    a.download = filename; document.body.append(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  const stamp = () => new Date().toISOString().slice(0,10);
+  function exportExcel(){
+    const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const head = ["رقم المعاملة","الموضوع","الملخص","مقدّم الطلب","نوع المعاملة","الأولوية","الحالة","الجهة الحالية","تاريخ الورود","آخر إجراء", ...DEPTS];
+    const lines = [head.map(q).join(",")];
+    for (const t of txns){
+      const cells = DEPTS.map(d => {
+        const st = deptState(t, d);
+        if (st === "signed") return "تم التوقيع: " + (t.history||[]).filter(e => e.action==="sign" && e.from===d).map(e => e.by).join("، ");
+        return st === "here" ? "لدى القسم حالياً" : st === "passed" ? "وردت دون توقيع" : "";
+      });
+      lines.push([t.ref, t.subject, t.summary, t.applicant, t.type, t.priority==="high" ? "مستعجلة" : "عادية",
+        isDone(t) ? "منجزة" : isLate(t) ? "متأخرة" : "قيد المتابعة", isDone(t) ? "" : t.holder,
+        fmtDay(t.createdAt), fmtDate(lastTs(t)), ...cells].map(q).join(","));
+    }
+    download(`transactions-${stamp()}.csv`, "\ufeff" + lines.join("\r\n"), "text/csv;charset=utf-8");
+    toast("تم تصدير الملف");
+  }
+  function backup(){
+    download(`transactions-backup-${stamp()}.json`, JSON.stringify({app:"transactions", version:1, savedAt: Date.now(), txns: demoData, depts: demoDepts}, null, 1), "application/json");
+    toast("تم حفظ النسخة الاحتياطية");
+  }
+  function restore(file){
+    const r = new FileReader();
+    r.onload = () => {
+      let d; try { d = JSON.parse(r.result); } catch { d = null; }
+      if (!d || d.app !== "transactions" || !Array.isArray(d.txns)){ toast("الملف المختار ليس نسخة احتياطية صالحة لهذا النظام"); return; }
+      const close = () => ov.remove();
+      const ov = h("div",{class:"overlay",dir:"rtl",onclick:e=>{ if (e.target===ov) close(); }},
+        h("div",{class:"dialog",role:"dialog","aria-modal":"true"},
+          h("h2",null,"استعادة نسخة احتياطية"),
+          h("p",null,`تحتوي النسخة على ${d.txns.length} معاملة، بتاريخ ${fmtDate(d.savedAt || Date.now())}. ستحلّ محلّ جميع المعاملات الحالية في هذا الجهاز.`),
+          h("div",{class:"actions"},
+            h("button",{type:"button",class:"btn primary",onclick:()=>{
+              demoData = d.txns; if (Array.isArray(d.depts) && d.depts.length) demoDepts = d.depts; hasExamples = false; saveLocal();
+              selId = null; close(); toast("تمت استعادة النسخة الاحتياطية"); refresh(); }},"تأكيد الاستعادة"),
+            h("button",{type:"button",class:"btn",onclick:close},"إلغاء"))));
+      document.body.append(ov);
+    };
+    r.readAsText(file);
+  }
+  function clearExamples(){
+    const close = () => ov.remove();
+    const ov = h("div",{class:"overlay",dir:"rtl",onclick:e=>{ if (e.target===ov) close(); }},
+      h("div",{class:"dialog",role:"dialog","aria-modal":"true"},
+        h("h2",null,"حذف الأمثلة"),
+        h("p",null,"سيتم حذف جميع المعاملات الحالية في هذا الجهاز، والبدء بقائمة فارغة لتسجيل معاملاتكم الفعلية."),
+        h("div",{class:"actions"},
+          h("button",{type:"button",class:"btn primary",onclick:()=>{ demoData = []; hasExamples = false; saveLocal(); selId = null; close(); toast("تم حذف الأمثلة"); refresh(); }},"حذف الأمثلة"),
+          h("button",{type:"button",class:"btn",onclick:close},"إلغاء"))));
+    document.body.append(ov);
+  }
+
   function demoApi(req){
-    if (!demoData){ demoData = demoSeed(); demoDepts = DEPTS.slice(); }
+    if (!demoData) loadLocal();
     const clone = o => JSON.parse(JSON.stringify(o));
     const find = id => demoData.find(t => t.id === id);
     switch (req.action){
@@ -374,6 +448,8 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
     const req = Object.assign({pin: SESSION.pin, action}, extra || {});
     if (DEMO){
       const r = demoApi(req);
+      if (r.ok && req.action !== "list" && req.action !== "checkAdmin") saveLocal();
+      document.getElementById("exampleNote").hidden = !hasExamples;
       if (!r.ok){ const e = new Error(r.error); e.code = r.error; throw e; }
       return r;
     }
@@ -733,7 +809,6 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
         list,
         h("div",null,h("button",{type:"button",class:"btn",onclick:()=>{ addRow(""); list.lastChild.querySelector("input").focus(); }},"+ إضافة قسم")),
         h("p",{class:"muted",style:"margin:0;font-size:.85rem"},"تنبيه: تعديل اسم قسم قائم لا ينطبق على التواقيع المسجّلة سابقاً باسمه القديم."),
-        h("div",{class:"f"}, h("label",{for:"dept-admin"},"رمز المسؤول *"), adminPin),
         err,
         h("div",{class:"actions"}, save, h("button",{type:"button",class:"btn",onclick:close},"إلغاء"))));
     document.body.append(ov);
@@ -746,12 +821,11 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
     const ov = h("div",{class:"overlay",dir:"rtl",onclick:e=>{ if (e.target===ov) close(); }},
       h("div",{class:"dialog",role:"dialog","aria-modal":"true"},
         h("h2",null,"تأكيد حذف المعاملة"),
-        h("div",{class:"f"}, h("label",{for:"del-admin"},"رمز المسؤول *"), h("input",{id:"del-admin",type:"password",inputmode:"numeric",autocomplete:"off"})),
-        h("p",null,`سيتم حذف المعاملة «${t.subject||t.ref}» وسجل إجراءاتها بالكامل بشكل نهائي لدى جميع المستخدمين.`),
+        h("p",null,`سيتم حذف المعاملة «${t.subject||t.ref}» وسجل إجراءاتها بالكامل بشكل نهائي من هذا الجهاز.`),
         err,
         h("div",{class:"actions"},
           h("button",{type:"button",class:"btn primary",style:"background:var(--stamp);border-color:var(--stamp)",onclick: async () => {
-            try { await api("delete",{id:t.id, adminPin: document.getElementById("del-admin").value.trim()}); selId = null; close(); toast("تم حذف المعاملة"); await refresh(); }
+            try { await api("delete",{id:t.id, adminPin: ""}); selId = null; close(); toast("تم حذف المعاملة"); await refresh(); }
             catch(e){ handleWriteError(e, err); }
           }},"تأكيد الحذف"),
           h("button",{type:"button",class:"btn",onclick:close},"إلغاء"))));
@@ -859,8 +933,11 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
   }
 
   // ---------- wiring ----------
-  document.getElementById("helpBtn").addEventListener("click", openHelp);
-  document.getElementById("logoutBtn").addEventListener("click", logout);
+  document.getElementById("excelBtn").addEventListener("click", exportExcel);
+  document.getElementById("backupBtn").addEventListener("click", backup);
+  document.getElementById("restoreBtn").addEventListener("click", () => document.getElementById("restoreFile").click());
+  document.getElementById("restoreFile").addEventListener("change", e => { const f = e.target.files[0]; if (f) restore(f); e.target.value = ""; });
+  document.getElementById("clearExamples").addEventListener("click", clearExamples);
   document.getElementById("newBtn").addEventListener("click", openNew);
   document.getElementById("deptBtn").addEventListener("click", openDepts);
   document.getElementById("q").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); if (query && filter !== "all") filter = "all"; renderStats(); renderList(); });
@@ -868,18 +945,27 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
   const types = h("datalist",{id:"types"}, ["كتاب رسمي","طلب إجازة","طلب شراء","معاملة مالية","شكوى","تعميم"].map(v=>h("option",{value:v})));
   document.body.append(types);
 
-  setInterval(() => { if (document.visibilityState === "visible" && Date.now() - lastLoad > 25000) refresh(); }, 5000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastLoad > 10000) refresh(); });
-  if (DEMO){
-    banner(API_URL
-      ? "وضع العرض التجريبي: المعاملات المعروضة أمثلة توضيحية، ولا يُحفظ أي تغيير. للعودة إلى النظام افتح الرابط دون ?demo."
-      : "وضع العرض التجريبي: لم يُربط النظام بقاعدة البيانات بعد، لذا تُعرض أمثلة توضيحية ولا يُحفظ أي تغيير.", "info");
-    SESSION.pin = "demo"; SESSION.name = "مستخدم تجريبي";
-    refresh();
-  } else {
-    SESSION.pin = store.get("pin"); SESSION.name = store.get("name");
-    if (SESSION.pin && SESSION.name) afterLogin(); else showLogin();
+  function askName(){
+    const err = h("div",{class:"err",role:"alert"});
+    const nameIn = h("input",{id:"nm",autocomplete:"name",placeholder:"مثال: محمد أحمد"});
+    const form = h("form",{class:"dialog",onsubmit: ev => {
+      ev.preventDefault();
+      const n = nameIn.value.trim();
+      if (!n){ err.textContent = "يُرجى إدخال الاسم."; return; }
+      SESSION.name = n; store.set("name", n); ov.remove();
+    }},
+      h("h2",null,"نظام متابعة المعاملات"),
+      h("p",{class:"muted",style:"margin:0"},"يُرجى إدخال اسمك. يظهر الاسم في سجل الإجراءات التي تسجّلها على هذا الجهاز."),
+      h("div",{class:"f"}, h("label",{for:"nm"},"الاسم *"), nameIn), err,
+      h("div",{class:"actions"}, h("button",{type:"submit",class:"btn primary"},"متابعة")));
+    const ov = h("div",{class:"overlay",dir:"rtl"}, form);
+    document.body.append(ov); nameIn.focus();
   }
+  SESSION.pin = "local"; SESSION.name = store.get("name");
+  refresh().then(() => {
+    if (!storageOk) banner("لا يسمح هذا المتصفح بحفظ البيانات. يُرجى فتح الملف في Chrome أو Edge.");
+    if (!SESSION.name) askName();
+  });
 })();
 </script>
 </body>
