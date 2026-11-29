@@ -94,6 +94,10 @@ const WARDS = ["3A","3C","3D","4A","4B","4C","4D","Other"];
 const URLP = new URLSearchParams(location.search);
 const LINK_WARD = (()=>{const w=(URLP.get("ward")||"").trim().toUpperCase(); const hit=WARDS.find(x=>x.toUpperCase()===w); return hit||"";})();
 const IS_TEST = URLP.get("test")==="1";   // ?test=1 marks a trial run; the admin page does not count it
+// ---- One pre-test per device: each person uses their own phone, and cannot retake or pass it on ----
+const DONE_KEY = "news-pre-done";
+const getDone = () => { try { return JSON.parse(localStorage.getItem(DONE_KEY) || "null"); } catch (e) { return null; } };
+const setDone = v => { try { localStorage.setItem(DONE_KEY, JSON.stringify(v)); } catch (e) {} };
 // ---- Post-test switch ----
 // false = pre-test + video only (current rollout). true = bring back the post-test after the video.
 const POST_TEST = false;
@@ -158,10 +162,21 @@ function render(){
   if(S.step==="result") return renderResult();
 }
 
+function renderDone(d){
+  app.innerHTML = `<section class="panel">
+    <h2>You have already done the test</h2>
+    <div class="scores"><div class="score"><span>Pre-test</span><strong>${d.score}/10</strong></div></div>
+    <div class="muted">The test is done once per person, on your own phone. Your result is saved for the EWS project team.</div>
+    <div><div style="font-weight:700;margin-bottom:6px">Your result record</div><div class="code">${esc(d.line)}</div></div>
+  </section>`;
+  document.querySelectorAll("#track div").forEach(x=>x.className="done");
+}
 function renderStart(){
+  const done = getDone();
+  if (done && !IS_TEST && !SHOW_VIDEO) return renderDone(done);
   app.innerHTML = `<form class="panel" id="f">
     <h2>Before you start</h2>
-    <div class="muted">Turn on the sound or use headphones: each question is spoken, not shown, and you can replay it twice. Answer on your own, without looking anything up. You have 45 seconds after each question, and the order is different for every person. ${SHOW_VIDEO?"Then watch the training video"+(POST_TEST?" and answer the same questions again":"")+".":""}</div>
+    <div class="muted">Turn on the sound or use headphones: each question is spoken, not shown, and you can replay it twice. Answer on your own, on your own phone, without looking anything up. You can take the test once. You have 45 seconds after each question, and the order is different for every person. ${SHOW_VIDEO?"Then watch the training video"+(POST_TEST?" and answer the same questions again":"")+".":""}</div>
     <div class="row">
       ${LINK_WARD?`<label>Ward<div class="wardfix">${esc(LINK_WARD)}</div></label>`:`<label for="ward">Ward<select id="ward" required>
         <option value="">Choose…</option>${WARDS.map(w=>`<option ${S.ward===w?"selected":""}>${w}</option>`).join("")}
@@ -192,6 +207,7 @@ function advance(){
   clearInterval(timer); if(curAudio){curAudio.pause();curAudio=null}
   if(S.i<Q.length-1){S.i++;renderQ();return}
   sendPhase(S.phase);
+  if (S.phase==="pre" && !IS_TEST && !SHOW_VIDEO) setDone({ score:score(S.pre), line:resultLine(), at:Date.now() });
   S.step = S.phase==="pre" ? (SHOW_VIDEO ? "between" : "result") : "result"; render(); window.scrollTo(0,0);
 }
 function renderQ(){
@@ -260,7 +276,7 @@ function renderPreOnlyResult(){
       <div class="code" id="code">${esc(resultLine())}</div>
     </div>
     <div class="note">${HAS_SERVER?"Your result is saved for the EWS project team. You can also show this screen to your team leader.":"Show this screen to your team leader, or copy the record and send it to the NEWS educator."}</div>
-    <div class="actions"><button class="ghost" id="again" type="button">New staff member</button><button class="primary" id="copy" type="button">Copy result</button></div>
+    <div class="actions"><span></span><button class="primary" id="copy" type="button">Copy result</button></div>
     <div id="copied" class="muted" hidden>Copied.</div>
   </section>${SHOW_ANSWERS_PRE_ONLY?answersPanel(S.pre,"Answers (pre-test)"):""}`;
   wireResult();
@@ -280,7 +296,6 @@ function wireResult(){
     try{await navigator.clipboard.writeText(t);document.getElementById("copied").hidden=false}
     catch(e){const r=document.createRange();r.selectNodeContents(document.getElementById("code"));const s=getSelection();s.removeAllRanges();s.addRange(r);document.getElementById("copied").textContent="Selected. Copy it from your device menu.";document.getElementById("copied").hidden=false}
   };
-  document.getElementById("again").onclick=()=>{Object.assign(S,{step:"start",id:"",ward:"",role:"",phase:"pre",i:0,pre:Array(Q.length).fill(null),post:Array(Q.length).fill(null),videoDone:false});render();window.scrollTo(0,0)};
 }
 
 function resultLine(){
@@ -304,7 +319,7 @@ function renderResult(){
       <div class="code" id="code">${esc(resultLine())}</div>
     </div>
     <div class="note">${HAS_SERVER?"Your result is saved for the EWS project team. You can also show this screen to your team leader.":"Show this screen to your team leader, or copy the record and send it to the NEWS educator."}</div>
-    <div class="actions"><button class="ghost" id="again" type="button">New staff member</button><button class="primary" id="copy" type="button">Copy result</button></div>
+    <div class="actions"><span></span><button class="primary" id="copy" type="button">Copy result</button></div>
     <div id="copied" class="muted" hidden>Copied.</div>
   </section>${answersPanel(S.post,"Answers (post-test)")}`;
   wireResult();
