@@ -128,7 +128,9 @@ td.dc{text-align:center;padding:6px}
 .cell.passed{background:var(--sunk);border:1px solid var(--line);color:var(--muted)}
 td.c-last{white-space:nowrap;font-size:.84rem;color:var(--muted)}
 td.empty{text-align:center;color:var(--muted);padding:32px 16px}
-.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:relative}
+.toolbar .menu{display:contents}
+.toolbar .more{display:none}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);min-width:0}
 .panel-h{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .search{flex:1 1 180px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 12px}
@@ -209,6 +211,53 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:480px){.fgrid{grid-template-columns:minmax(0,1fr)}}
+/* ---------- phone ---------- */
+@media (max-width:700px){
+  body{font-size:15px;padding-block:14px 32px}
+  h1{font-size:1.35rem}
+  header.top{align-items:stretch}
+  header.top > div:first-child{width:100%}
+  .toolbar{width:100%;flex-wrap:nowrap}
+  .toolbar #newBtn{flex:1;padding:11px 14px}
+  .toolbar .more{display:inline-block;padding:11px 14px}
+  .toolbar .menu{display:none;position:absolute;top:calc(100% + 6px);right:0;z-index:12;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.18);flex-direction:column;gap:4px;min-width:220px}
+  .toolbar.open .menu{display:flex}
+  .toolbar .menu .btn{border:0;text-align:start;padding:10px 12px}
+  .stats{gap:8px}
+  .stat{padding:10px 12px}
+  .stat b{font-size:1.35rem}
+  .stat span{font-size:.78rem}
+  .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;padding:6px 12px}
+  .legend{padding:8px 12px}
+  .f input,.f select,.f textarea,.search{font-size:16px}
+  /* the table turns into one card per transaction */
+  .tablewrap{overflow:visible}
+  table.grid{min-width:0;display:block}
+  table.grid thead{display:none}
+  table.grid tbody{display:grid;gap:10px;padding:10px}
+  table.grid tbody tr.row{display:grid;grid-template-columns:minmax(0,1fr);border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+  table.grid td{display:block;border:0;padding:0}
+  td.c-ref{position:static;display:flex !important;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px 4px !important;background:transparent}
+  td.c-ref .pills{flex-direction:row;flex-wrap:wrap;margin:0;justify-content:flex-end}
+  td.c-sum{max-width:none;min-width:0;padding:0 12px 10px !important;border-bottom:1px solid var(--line) !important}
+  td.dc{display:flex !important;align-items:center;justify-content:space-between;gap:10px;padding:6px 12px !important;text-align:start}
+  td.dc::before{content:attr(data-label);font-weight:600;font-size:.88rem;min-width:0}
+  td.dc .cell{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;min-height:0;padding:4px 10px;gap:2px 6px;max-width:62%;border-radius:10px}
+  td.dc .cell.passed span + span::before{content:" "}
+  td.c-last{display:flex !important;justify-content:space-between;padding:8px 12px 10px !important;border-top:1px solid var(--line) !important;background:var(--sunk)}
+  td.c-last::before{content:attr(data-label)}
+  table.grid tbody tr.row.sel{outline:2px solid var(--accent)}
+  table.grid tbody tr.row:hover td{background:transparent}
+  table.grid tbody tr.row td.c-last{background:var(--sunk)}
+  td.empty{display:block}
+  #detail{width:100%;box-shadow:none}
+  .detail{padding:14px}
+  .seg button{padding:8px 14px}
+  .dialog{padding:16px}
+  .overlay{padding-top:max(12px,env(safe-area-inset-top,0px))}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -220,7 +269,17 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
       <h1>نظام متابعة المعاملات</h1>
       <p class="muted">متابعة مسار المعاملات بين الأقسام، وتوثيق الإحالات والتواقيع وتواريخها.</p>
     </div>
-    <div class="toolbar"><button class="btn" id="excelBtn" type="button">تصدير إلى Excel</button><button class="btn" id="backupBtn" type="button">حفظ نسخة احتياطية</button><button class="btn" id="restoreBtn" type="button">استعادة نسخة احتياطية</button><input type="file" id="restoreFile" accept=".json,application/json" hidden><button class="btn" id="deptBtn" type="button">إدارة الأقسام</button><button class="btn primary" id="newBtn" type="button">+ تسجيل معاملة جديدة</button></div>
+    <div class="toolbar" id="toolbar">
+      <button class="btn more" id="moreBtn" type="button" aria-expanded="false" aria-controls="moreMenu">المزيد ▾</button>
+      <div class="menu" id="moreMenu">
+        <button class="btn" id="excelBtn" type="button">تصدير إلى Excel</button>
+        <button class="btn" id="backupBtn" type="button">حفظ نسخة احتياطية</button>
+        <button class="btn" id="restoreBtn" type="button">استعادة نسخة احتياطية</button>
+        <button class="btn" id="deptBtn" type="button">إدارة الأقسام</button>
+      </div>
+      <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+      <button class="btn primary" id="newBtn" type="button">+ تسجيل معاملة جديدة</button>
+    </div>
   </header>
 
   <div id="banner" hidden></div>
@@ -565,8 +624,8 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
           t.summary ? h("div",{class:"sum"}, t.summary) : null,
           h("div",{class:"facts"}, [t.applicant, fmtDay(t.createdAt)].filter(Boolean).join(" · ")),
           outside ? h("div",{class:"facts",style:"color:var(--warn)"},"محالة حالياً إلى: ", t.holder) : null),
-        ...DEPTS.map(d => h("td",{class:"dc"}, deptCell(t, d))),
-        h("td",{class:"c-last num"}, ago(lastTs(t))));
+        ...DEPTS.map(d => h("td",{class:"dc","data-label":d}, deptCell(t, d))),
+        h("td",{class:"c-last num","data-label":"آخر إجراء"}, ago(lastTs(t))));
     }));
   }
 
@@ -933,6 +992,11 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
   }
 
   // ---------- wiring ----------
+  const toolbar = document.getElementById("toolbar"), moreBtn = document.getElementById("moreBtn");
+  const setMenu = open => { toolbar.classList.toggle("open", open); moreBtn.setAttribute("aria-expanded", String(open)); };
+  moreBtn.addEventListener("click", e => { e.stopPropagation(); setMenu(!toolbar.classList.contains("open")); });
+  document.getElementById("moreMenu").addEventListener("click", () => setMenu(false));
+  document.addEventListener("click", e => { if (!toolbar.contains(e.target)) setMenu(false); });
   document.getElementById("excelBtn").addEventListener("click", exportExcel);
   document.getElementById("backupBtn").addEventListener("click", backup);
   document.getElementById("restoreBtn").addEventListener("click", () => document.getElementById("restoreFile").click());
