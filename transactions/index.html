@@ -320,8 +320,63 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
       document.head.append(s);
     });
   }
+  // ---------- demo mode: sample transactions kept in memory only ----------
+  const DEMO = !API_URL || /[?&]demo\b/.test(location.search);
+  let demoData = null, demoDepts = null;
+  function demoSeed(){
+    const D = 86400000, H = 3600000, now = Date.now();
+    const [ECO, ELEC, CYB, FIN] = ["قسم الاقتصاد", "القسم الإلكتروني", "قسم الأمن السيبراني", "قسم المالية"];
+    const e = (ago, action, from, to, by, note) => ({at: now - ago, action, from, to, by, note: note || "", recordedBy: "مستخدم تجريبي"});
+    const tx = (id, o, hist) => Object.assign({id, status:"open", priority:"normal", createdAt: hist[0].at, history: hist,
+      holder: [...hist].reverse().find(x => x.to)?.to || hist[0].to}, o);
+    return [
+      tx("d1", {ref:"2026/0101", subject:"طلب ترخيص منصة دفع إلكتروني", applicant:"شركة الأفق للتقنية", type:"طلب ترخيص",
+        summary:"طلب ترخيص لتشغيل منصة دفع إلكتروني. يتطلب موافقة اقتصادية وفنية، وتقييماً أمنياً للبنية التحتية قبل الإحالة إلى المالية."},
+        [e(9*D,"create","",ECO,"الديوان"), e(7*D,"sign",ECO,ELEC,"م. خالد الزعبي"), e(4*D,"sign",ELEC,CYB,"م. رنا حداد","الوثائق الفنية مكتملة"), e(2*D,"note",CYB,"","","قيد الفحص الأمني للبنية التحتية")]),
+      tx("d2", {ref:"2026/0102", subject:"صرف مستحقات مورد أجهزة حاسوب", applicant:"شركة المدار للتجهيزات", type:"معاملة مالية", status:"done",
+        summary:"صرف الدفعة الثانية من عقد توريد أجهزة حاسوب بعد استلام الأجهزة وفحصها."},
+        [e(20*D,"create","",ECO,"قسم المشتريات"), e(18*D,"sign",ECO,ELEC,"م. خالد الزعبي"), e(15*D,"sign",ELEC,CYB,"م. رنا حداد","تم فحص الأجهزة"),
+         e(13*D,"sign",CYB,FIN,"م. يوسف الخطيب"), e(10*D,"sign",FIN,"","أ. ليلى منصور"), e(10*D,"done",FIN,"","","تم الصرف بموجب أمر الدفع رقم 4471")]),
+      tx("d3", {ref:"2026/0103", subject:"شكوى تأخر في معالجة طلب", applicant:"المواطن سامي العمري", type:"شكوى", priority:"high",
+        summary:"شكوى بخصوص تأخر معالجة طلب تجديد سجل تجاري لأكثر من شهر. مطلوب الرد على المشتكي خلال أسبوعين."},
+        [e(6*D,"create","",ECO,"مكتب خدمة الجمهور","وردت عبر البوابة الإلكترونية")]),
+      tx("d4", {ref:"2026/0104", subject:"تدقيق أمني لبوابة الخدمات الإلكترونية", applicant:"القسم الإلكتروني", type:"تقرير فني",
+        summary:"طلب تدقيق أمني شامل لبوابة الخدمات قبل إطلاق الإصدار الجديد."},
+        [e(8*D,"create","",ELEC,"مدير القسم الإلكتروني"), e(6*D,"forward",ELEC,CYB,"م. رنا حداد"), e(1*D,"back",CYB,ELEC,"م. يوسف الخطيب","يُرجى استكمال تقرير الثغرات المكتشفة قبل إعادة الإحالة")]),
+      tx("d5", {ref:"2026/0105", subject:"اعتماد موازنة مشروع التحول الرقمي", applicant:"الإدارة العليا", type:"موازنة",
+        summary:"اعتماد الموازنة التقديرية للمرحلة الثانية من مشروع التحول الرقمي للعام 2027."},
+        [e(12*D,"create","",ECO,"مكتب الأمين العام"), e(10*D,"sign",ECO,ELEC,"م. خالد الزعبي"), e(8*D,"forward",ELEC,CYB,"م. رنا حداد"), e(5*D,"sign",CYB,FIN,"م. يوسف الخطيب"), e(3*H,"note",FIN,"","","بانتظار توفر المخصصات")]),
+      tx("d6", {ref:"2026/0106", subject:"تعميم إجراءات حماية البيانات الشخصية", applicant:"قسم الأمن السيبراني", type:"تعميم",
+        summary:"مسودة تعميم داخلي بإجراءات حماية البيانات الشخصية للمراجعين، للمراجعة والتوقيع من جميع الأقسام."},
+        [e(2*H,"create","",ECO,"قسم الأمن السيبراني")]),
+    ].map(t => { t.updatedAt = t.history[t.history.length-1].at; return t; });
+  }
+  function demoApi(req){
+    if (!demoData){ demoData = demoSeed(); demoDepts = DEPTS.slice(); }
+    const clone = o => JSON.parse(JSON.stringify(o));
+    const find = id => demoData.find(t => t.id === id);
+    switch (req.action){
+      case "list": return {ok:true, txns: clone(demoData), depts: demoDepts.slice()};
+      case "checkAdmin": return {ok:true};
+      case "create": { const d = clone(req.data); d.id = d.id || uid(); d.status = "open"; demoData.push(d); return {ok:true, id:d.id}; }
+      case "addEntry": { const t = find(req.id); if (!t) return {ok:false, error:"not_found"};
+        t.history.push(Object.assign(clone(req.entry), {at: Date.now()}));
+        const p = req.patch || {}; if (p.holder != null) t.holder = p.holder; if (p.status) t.status = p.status;
+        t.updatedAt = Date.now(); return {ok:true}; }
+      case "update": { const t = find(req.id); if (!t) return {ok:false, error:"not_found"}; Object.assign(t, req.fields || {}); return {ok:true}; }
+      case "delete": demoData = demoData.filter(t => t.id !== req.id); return {ok:true};
+      case "setDepts": demoDepts = req.list.slice(); return {ok:true, depts: demoDepts.slice()};
+    }
+    return {ok:false, error:"action"};
+  }
+
   async function api(action, extra){
     const req = Object.assign({pin: SESSION.pin, action}, extra || {});
+    if (DEMO){
+      const r = demoApi(req);
+      if (!r.ok){ const e = new Error(r.error); e.code = r.error; throw e; }
+      return r;
+    }
     let res;
     try {
       const r = await fetch(API_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify(req)});
@@ -815,10 +870,12 @@ form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;displa
 
   setInterval(() => { if (document.visibilityState === "visible" && Date.now() - lastLoad > 25000) refresh(); }, 5000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastLoad > 10000) refresh(); });
-  if (!API_URL){
-    banner("لم يتم ربط النظام بقاعدة البيانات بعد. يُرجى إكمال خطوات الإعداد ثم وضع رابط الخادم في الملف transactions/config.js.");
-    document.getElementById("list").replaceChildren(h("tr",null,h("td",{class:"empty",colspan:9},"النظام غير مرتبط بقاعدة بيانات.")));
-    document.getElementById("newBtn").disabled = true; document.getElementById("deptBtn").disabled = true;
+  if (DEMO){
+    banner(API_URL
+      ? "وضع العرض التجريبي: المعاملات المعروضة أمثلة توضيحية، ولا يُحفظ أي تغيير. للعودة إلى النظام افتح الرابط دون ?demo."
+      : "وضع العرض التجريبي: لم يُربط النظام بقاعدة البيانات بعد، لذا تُعرض أمثلة توضيحية ولا يُحفظ أي تغيير.", "info");
+    SESSION.pin = "demo"; SESSION.name = "مستخدم تجريبي";
+    refresh();
   } else {
     SESSION.pin = store.get("pin"); SESSION.name = store.get("name");
     if (SESSION.pin && SESSION.name) afterLogin(); else showLogin();
