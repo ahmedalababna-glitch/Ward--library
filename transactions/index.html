@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>نظام متابعة المعاملات</title>
+<meta name="theme-color" content="#1f5f4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="المعاملات">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;600;700&display=swap">
+<script src="config.js"></script>
+<style>
+/* Layout: office ledger — header with counts, left list of files, right a file's routing slip (timeline of who it reached and who signed). */
+:root{
+  --bg:#f3f4f1; --surface:#ffffff; --sunk:#eceee9; --line:#d9ddd5;
+  --fg:#1d2621; --muted:#5f6b63;
+  --accent:#1f5f4a; --accent-fg:#ffffff; --accent-soft:#e2efe9;
+  --stamp:#a3322a; --stamp-soft:#f7e6e3;
+  --warn:#9a6200; --warn-soft:#fbf0d9;
+  --done:#2f6f3a; --done-soft:#e3f1e4;
+  --info:#2c5a8a; --info-soft:#e3ecf6;
+  --font-body:"IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --font-head:"Readex Pro", "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141a17; --surface:#1c2420; --sunk:#232c27; --line:#33403a;
+  --fg:#e6ece8; --muted:#9aa8a0;
+  --accent:#6cc4a2; --accent-fg:#0f1a15; --accent-soft:#1f3a30;
+  --stamp:#f08a7f; --stamp-soft:#3d2422;
+  --warn:#e9b55a; --warn-soft:#3a2f1a;
+  --done:#86cf92; --done-soft:#1f3423;
+  --info:#8db8e8; --info-soft:#1e2c3c;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#141a17; --surface:#1c2420; --sunk:#232c27; --line:#33403a;
+  --fg:#e6ece8; --muted:#9aa8a0;
+  --accent:#6cc4a2; --accent-fg:#0f1a15; --accent-soft:#1f3a30;
+  --stamp:#f08a7f; --stamp-soft:#3d2422;
+  --warn:#e9b55a; --warn-soft:#3a2f1a;
+  --done:#86cf92; --done-soft:#1f3423;
+  --info:#8db8e8; --info-soft:#1e2c3c;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.6;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{font-family:var(--font-head);margin:0;text-wrap:balance}
+h1{font-size:1.6rem}
+h2{font-size:1.2rem}
+h3{font-size:1rem}
+.muted{color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+header.top p{margin:2px 0 0}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 14px;font-weight:600}
+.btn:hover{background:var(--sunk)}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{color:var(--stamp)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;text-align:start;display:flex;flex-direction:column;gap:2px}
+.stat b{font-family:var(--font-head);font-size:1.6rem;line-height:1.1}
+.stat span{color:var(--muted);font-size:.85rem}
+.stat.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.stat.late b{color:var(--warn)}
+.stat.donec b{color:var(--done)}
+
+.note{border-radius:8px;padding:10px 14px;background:var(--warn-soft);color:var(--warn)}
+.note.info{background:var(--info-soft);color:var(--info)}
+
+.main{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:4px}
+.steps li{display:flex;flex-direction:column;gap:4px;min-width:0}
+.steps .bar{height:7px;border-radius:4px;background:var(--line)}
+.steps .sl{font-size:.75rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.steps .who{font-size:.72rem;color:var(--stamp);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.1em}
+.steps li.passed .bar{background:var(--muted);opacity:.55}
+.steps li.here .bar{background:var(--accent)}
+.steps li.here .sl{color:var(--accent);font-weight:700}
+.steps li.signed .bar{background:var(--stamp)}
+.steps li.signed .sl{color:var(--fg);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.78rem;color:var(--muted);padding:8px 16px;border-bottom:1px solid var(--line)}
+.legend i{display:inline-block;width:14px;height:7px;border-radius:4px;vertical-align:middle;margin-inline-end:5px;background:var(--line)}
+.legend .lg-here{background:var(--accent)} .legend .lg-signed{background:var(--stamp)} .legend .lg-passed{background:var(--muted);opacity:.55}
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:14}
+#detail{position:fixed;top:0;bottom:0;left:0;width:min(620px,100%);z-index:15;overflow:auto;border-radius:0;border-width:0 0 0 1px;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);box-shadow:0 0 40px rgba(0,0,0,.25)}
+.xbtn{border:1px solid var(--line);background:var(--surface);border-radius:8px;width:36px;height:36px;font-size:1.2rem;line-height:1}
+.sumbox{display:grid;gap:6px}
+.sumbox p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.tablewrap{overflow-x:auto}
+table.grid{width:100%;border-collapse:separate;border-spacing:0;min-width:920px}
+table.grid th{font-family:var(--font-head);font-weight:600;font-size:.85rem;text-align:start;padding:10px 10px;background:var(--sunk);border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0}
+table.grid th.dept{text-align:center;min-width:118px}
+table.grid th .stepn{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--surface);border:1px solid var(--line);font-size:.75rem;margin-inline-end:6px}
+table.grid td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.grid tbody tr.row{cursor:pointer}
+table.grid tbody tr.row:hover td{background:var(--sunk)}
+table.grid tbody tr.row.sel td{background:var(--accent-soft)}
+td.c-ref{white-space:nowrap;position:sticky;right:0;background:var(--surface);z-index:1;border-inline-start:0}
+td.c-ref .rn{font-family:var(--font-head);font-weight:700;font-size:1rem}
+td.c-ref .pills{display:flex;flex-direction:column;gap:4px;align-items:flex-start;margin-top:4px}
+td.c-sum{min-width:220px;max-width:340px}
+td.c-sum .subj{font-weight:600}
+td.c-sum .sum{font-size:.86rem;opacity:.85;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+td.c-sum .facts{font-size:.78rem;color:var(--muted);margin-top:2px}
+td.dc{text-align:center;padding:6px}
+.cell{border-radius:8px;padding:7px 6px;display:flex;flex-direction:column;gap:1px;align-items:center;font-size:.8rem;line-height:1.35;min-height:52px;justify-content:center;border:1px dashed var(--line);color:var(--muted)}
+.cell b{font-size:.84rem}
+.cell.signed{background:var(--stamp-soft);border:1px solid var(--stamp);color:var(--stamp)}
+.cell.signed b{color:var(--fg)}
+.cell.here{background:var(--accent);border:1px solid var(--accent);color:var(--accent-fg)}
+.cell.here.late{background:var(--warn);border-color:var(--warn)}
+.cell.passed{background:var(--sunk);border:1px solid var(--line);color:var(--muted)}
+td.c-last{white-space:nowrap;font-size:.84rem;color:var(--muted)}
+td.empty{text-align:center;color:var(--muted);padding:32px 16px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);min-width:0}
+.panel-h{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.search{flex:1 1 180px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 12px}
+.list{list-style:none;margin:0;padding:0}
+.item{display:block;width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 14px;display:grid;gap:4px}
+.item:hover{background:var(--sunk)}
+.item.sel{background:var(--accent-soft)}
+.item .row1{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.item .ref{font-size:.8rem;color:var(--muted)}
+.item .subj{font-weight:600}
+.item .where{font-size:.88rem;color:var(--muted)}
+.item .where strong{color:var(--fg);font-weight:600}
+.empty{padding:28px 18px;text-align:center;color:var(--muted)}
+
+.pill{display:inline-block;border-radius:999px;padding:1px 10px;font-size:.78rem;font-weight:600;white-space:nowrap}
+.s-open{background:var(--info-soft);color:var(--info)}
+.s-late{background:var(--warn-soft);color:var(--warn)}
+.s-done{background:var(--done-soft);color:var(--done)}
+.s-back{background:var(--stamp-soft);color:var(--stamp)}
+.p-high{background:var(--stamp-soft);color:var(--stamp)}
+
+.detail{padding:16px 18px;display:flex;flex-direction:column;gap:16px}
+.d-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;margin:0}
+.meta div{min-width:0}
+.meta dt{font-size:.78rem;color:var(--muted)}
+.meta dd{margin:0;font-weight:500;overflow-wrap:anywhere}
+.now{border:1px dashed var(--accent);background:var(--accent-soft);border-radius:var(--r);padding:12px 14px}
+.now .lbl{font-size:.8rem;color:var(--muted)}
+.now .big{font-family:var(--font-head);font-size:1.25rem}
+
+.tl{list-style:none;margin:0;padding:0;position:relative}
+.tl li{position:relative;padding:0 26px 16px 0}
+.tl li::before{content:"";position:absolute;right:7px;top:8px;bottom:-8px;width:2px;background:var(--line)}
+.tl li:last-child::before{display:none}
+.dot{position:absolute;right:0;top:6px;width:16px;height:16px;border-radius:50%;background:var(--surface);border:3px solid var(--accent)}
+.dot.sign{border-color:var(--stamp)}
+.dot.done{border-color:var(--done);background:var(--done)}
+.dot.back{border-color:var(--warn)}
+.tl .t1{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
+.tl .act{font-weight:600}
+.tl .when{font-size:.8rem;color:var(--muted)}
+.tl .txt{font-size:.92rem}
+.tl .nt{font-size:.88rem;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+.stampmark{display:inline-block;border:2px solid var(--stamp);color:var(--stamp);border-radius:6px;padding:0 8px;font-weight:700;font-size:.85rem;transform:rotate(-2deg)}
+
+.route{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;list-style:none;margin:0;padding:0}
+.route li{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.route .dn{font-weight:600;font-size:.9rem}
+.route .ds{font-size:.8rem;color:var(--muted)}
+.route li.signed{border-color:var(--stamp);background:var(--stamp-soft)}
+.route li.signed .ds{color:var(--stamp);font-weight:600}
+.route li.here{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.route li.here .ds{color:var(--accent);font-weight:600}
+.route li.none{border-style:dashed}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 12px;font-size:.85rem}
+.chip b{font-variant-numeric:tabular-nums;margin-inline-start:4px}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+form.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:10px;background:var(--bg)}
+.fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.f{display:flex;flex-direction:column;gap:4px;min-width:0}
+.f label{font-size:.82rem;color:var(--muted);font-weight:500}
+.f input,.f select,.f textarea{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;width:100%}
+.f textarea{min-height:64px;resize:vertical}
+.f.full{grid-column:1/-1}
+.actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-start}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:.88rem}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.err{color:var(--stamp);font-size:.88rem}
+
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-start;justify-content:center;padding:max(24px,env(safe-area-inset-top,0px)) 16px 24px;z-index:20;overflow:auto}
+.dialog{background:var(--surface);border-radius:12px;max-width:620px;width:100%;padding:18px;display:grid;gap:12px;border:1px solid var(--line)}
+.toast{position:fixed;bottom:calc(20px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 16px;border-radius:8px;z-index:30;font-weight:500}
+
+@media (max-width:860px){
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:480px){.fgrid{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<div class="wrap" dir="rtl" lang="ar">
+  <header class="top">
+    <div>
+      <h1>نظام متابعة المعاملات</h1>
+      <p class="muted">متابعة مسار المعاملات بين الأقسام، وتوثيق الإحالات والتواقيع وتواريخها.</p>
+    </div>
+    <div class="toolbar"><button class="btn" id="helpBtn" type="button">التثبيت كتطبيق</button><button class="btn" id="logoutBtn" type="button" hidden>تسجيل الخروج</button><button class="btn" id="deptBtn" type="button">إدارة الأقسام</button><button class="btn primary" id="newBtn" type="button">+ تسجيل معاملة جديدة</button></div>
+  </header>
+
+  <div id="banner" hidden></div>
+
+  <section class="stats" aria-label="ملخص">
+    <button class="stat" type="button" data-f="open"><b class="num" id="cOpen">–</b><span>قيد المتابعة</span></button>
+    <button class="stat late" type="button" data-f="late"><b class="num" id="cLate">–</b><span>متأخرة (دون إجراء لأكثر من <span id="lateDaysLbl">3</span> أيام)</span></button>
+    <button class="stat donec" type="button" data-f="done"><b class="num" id="cDone">–</b><span>منجزة</span></button>
+    <button class="stat" type="button" data-f="all"><b class="num" id="cAll">–</b><span>إجمالي المعاملات</span></button>
+  </section>
+
+  <div class="main">
+    <section class="panel" aria-label="قائمة المعاملات">
+      <div class="panel-h">
+        <input class="search" id="q" type="search" placeholder="البحث برقم المعاملة أو الموضوع أو اسم مقدّم الطلب أو الجهة…" aria-label="بحث">
+      </div>
+      <div class="chips" id="chips" role="group" aria-label="المعاملات الموجودة عند كل قسم"></div>
+      <div class="legend" aria-hidden="true"><span><i class="lg-here"></i>لدى القسم حالياً</span><span><i style="background:var(--warn)"></i>لدى القسم ومتأخرة</span><span><i class="lg-signed"></i>تم التوقيع</span><span><i class="lg-passed"></i>وردت دون توقيع</span><span><i></i>لم ترد بعد</span></div>
+      <div class="tablewrap">
+        <table class="grid">
+          <thead><tr id="thead"></tr></thead>
+          <tbody id="list"><tr><td class="empty" colspan="9">جاري تحميل المعاملات…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</div>
+<div id="scrim" hidden></div>
+<div dir="rtl" lang="ar">
+  <section class="panel" id="detail" aria-label="تفاصيل المعاملة" role="dialog" hidden></section>
+</div>
+
+<script>
+(() => {
+  const LATE_DAYS = 3;
+  // الأقسام التي تمر بها المعاملة، بالترتيب
+  let DEPTS = ["قسم الاقتصاد", "القسم الإلكتروني", "قسم الأمن السيبراني", "قسم المالية"];
+  const OTHER = "__other__";
+  let deptFilter = "";
+  document.getElementById("lateDaysLbl").textContent = LATE_DAYS;
+
+  // قائمة اختيار القسم + خانة "جهة أخرى"
+  function deptField(id, label, {required=false, value="", optional=false} = {}){
+    const sel = h("select",{id},
+      optional ? h("option",{value:""},"— بدون —") : (value ? null : h("option",{value:"",disabled:true,selected:true},"اختر القسم")),
+      DEPTS.map(d => h("option",{value:d, selected: d===value}, d)),
+      h("option",{value:OTHER},"جهة أخرى…"));
+    const other = h("input",{id:id+"-o",placeholder:"أدخل اسم الجهة أو الموظف",list:"holders"});
+    other.hidden = true;
+    sel.addEventListener("change", () => { other.hidden = sel.value !== OTHER; if (!other.hidden) other.focus(); });
+    const lbl = h("label",{for:id}, label + (required ? " *" : ""));
+    const wrap = h("div",{class:"f"}, lbl, sel, other);
+    wrap.getValue = () => sel.value === OTHER ? other.value.trim() : sel.value;
+    wrap.setLabel = t => { lbl.textContent = t; };
+    return wrap;
+  }
+
+  // حالة كل قسم بالنسبة لمعاملة
+  function deptState(t, d){
+    const hist = t.history || [];
+    if (hist.some(e => e.action === "sign" && e.from === d)) return "signed";
+    if (!isDone(t) && t.holder === d) return "here";
+    if (hist.some(e => e.to === d || e.from === d)) return "passed";
+    return "none";
+  }
+
+  const ACTIONS = {
+    create:  {label:"تسجيل المعاملة", dot:""},
+    forward: {label:"إحالة",          dot:""},
+    sign:    {label:"توقيع",          dot:"sign"},
+    back:    {label:"إعادة",          dot:"back"},
+    note:    {label:"ملاحظة",         dot:""},
+    done:    {label:"إنجاز وإغلاق",    dot:"done"},
+    reopen:  {label:"إعادة فتح",       dot:""},
+  };
+
+  let canWrite = true;
+  const API_URL = (window.TRANSACTIONS_API_URL || "").trim();
+  const SESSION = {pin:"", name:""};
+  const store = {
+    get(k){ try { return localStorage.getItem("tx-"+k) || ""; } catch { return ""; } },
+    set(k,v){ try { v ? localStorage.setItem("tx-"+k, v) : localStorage.removeItem("tx-"+k); } catch {} }
+  };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+
+  // ---------- server (Google Apps Script) ----------
+  function jsonp(url){
+    return new Promise((resolve, reject) => {
+      const cb = "__tx" + Math.random().toString(36).slice(2);
+      const s = document.createElement("script");
+      const fail = () => finish(Object.assign(new Error("network"), {code:"network"}));
+      const finish = v => { clearTimeout(tm); delete window[cb]; s.remove(); v instanceof Error ? reject(v) : resolve(v); };
+      const tm = setTimeout(fail, 25000);
+      window[cb] = finish; s.onerror = fail;
+      s.src = url + (url.includes("?") ? "&" : "?") + "callback=" + cb;
+      document.head.append(s);
+    });
+  }
+  async function api(action, extra){
+    const req = Object.assign({pin: SESSION.pin, action}, extra || {});
+    let res;
+    try {
+      const r = await fetch(API_URL, {method:"POST", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify(req)});
+      res = await r.json();
+    } catch {
+      // some browsers block the cross-site request: retry the same request through a script tag
+      res = await jsonp(API_URL + "?payload=" + encodeURIComponent(JSON.stringify(req)));
+    }
+    if (!res || !res.ok){ const e = new Error((res && res.error) || "error"); e.code = (res && res.error) || "error"; throw e; }
+    return res;
+  }
+  let txns = [];            // [{id, ...data}]
+  let selId = null;
+  let filter = "open";
+  let query = "";
+
+  // ---------- helpers ----------
+  function h(tag, attrs, ...kids){
+    const el = document.createElement(tag);
+    if (attrs) for (const [k,v] of Object.entries(attrs)){
+      if (v == null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (const k of kids.flat()){
+      if (k == null || k === false) continue;
+      el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+    }
+    return el;
+  }
+  const fmtDate = ts => { try { return new Date(ts).toLocaleString("ar", {year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}); } catch { return new Date(ts).toISOString().slice(0,16).replace("T"," "); } };
+  const fmtDay = ts => { try { return new Date(ts).toLocaleDateString("ar", {year:"numeric",month:"short",day:"numeric"}); } catch { return new Date(ts).toISOString().slice(0,10); } };
+  const daysSince = ts => Math.floor((Date.now() - ts) / 86400000);
+  const daysTxt = n => n === 1 ? "يوم واحد" : n === 2 ? "يومين" : n <= 10 ? `${n} أيام` : `${n} يوماً`;
+  const ago = ts => { const d = daysSince(ts); if (d <= 0) return "اليوم"; if (d === 1) return "أمس"; return `منذ ${daysTxt(d)}`; };
+  const lastTs = t => (t.history && t.history.length) ? t.history[t.history.length-1].at : t.createdAt;
+  const isDone = t => t.status === "done";
+  const isLate = t => !isDone(t) && daysSince(lastTs(t)) > LATE_DAYS;
+  function statusPill(t){
+    if (isDone(t)) return h("span",{class:"pill s-done"},"منجزة");
+    if (isLate(t)) return h("span",{class:"pill s-late"},`متأخرة منذ ${daysTxt(daysSince(lastTs(t)))}`);
+    const last = t.history?.[t.history.length-1];
+    if (last?.action === "back") return h("span",{class:"pill s-back"},"معادة");
+    return h("span",{class:"pill s-open"},"قيد المتابعة");
+  }
+  function toast(msg){
+    const el = h("div",{class:"toast",role:"status"},msg);
+    document.body.append(el); setTimeout(()=>el.remove(), 2400);
+  }
+  function banner(msg, kind){
+    const b = document.getElementById("banner");
+    b.replaceChildren(); if (!msg){ b.hidden = true; return; }
+    b.className = "note" + (kind ? " " + kind : ""); b.textContent = msg; b.hidden = false;
+  }
+  const nameOf = n => n || "";
+
+  // ---------- list ----------
+  function matches(t){
+    if (filter === "open" && isDone(t)) return false;
+    if (filter === "late" && !isLate(t)) return false;
+    if (filter === "done" && !isDone(t)) return false;
+    if (deptFilter && (isDone(t) || t.holder !== deptFilter)) return false;
+    if (!query) return true;
+    const hay = [t.ref, t.subject, t.applicant, t.holder, t.type, ...(t.history||[]).map(e => (e.by||"") + " " + (e.to||""))].join(" ").toLowerCase();
+    return query.split(/\s+/).every(w => hay.includes(w));
+  }
+  function renderStats(){
+    const open = txns.filter(t=>!isDone(t)).length;
+    document.getElementById("cOpen").textContent = open;
+    document.getElementById("cLate").textContent = txns.filter(isLate).length;
+    document.getElementById("cDone").textContent = txns.filter(isDone).length;
+    document.getElementById("cAll").textContent = txns.length;
+    document.querySelectorAll(".stat").forEach(b => b.classList.toggle("on", b.dataset.f === filter));
+    const chips = document.getElementById("chips");
+    const mk = (val, label, n) => h("button",{type:"button",class:"chip","aria-pressed":String(deptFilter===val),
+      onclick:()=>{ deptFilter = val; if (val && filter === "done") filter = "open"; renderStats(); renderList(); }}, label, n == null ? null : h("b",null,n));
+    chips.replaceChildren(mk("", "كل الأقسام"),
+      ...DEPTS.map(d => mk(d, d, txns.filter(t => !isDone(t) && t.holder === d).length)));
+  }
+  function renderList(){
+    const ul = document.getElementById("list");
+    const rows = txns.filter(matches).sort((a,b)=>{
+      if (isLate(a) !== isLate(b)) return isLate(a) ? -1 : 1;
+      return lastTs(b) - lastTs(a);
+    });
+    const cols = 3 + DEPTS.length;
+    document.getElementById("thead").replaceChildren(
+      h("th",null,"رقم المعاملة"),
+      h("th",null,"الموضوع والملخص"),
+      ...DEPTS.map((d,i) => h("th",{class:"dept"}, h("span",{class:"stepn num"}, i+1), d)),
+      h("th",null,"آخر إجراء"));
+    if (!txns.length){
+      ul.replaceChildren(h("tr",null,h("td",{class:"empty",colspan:cols},
+        h("p",null,"لا توجد معاملات مسجّلة بعد."),
+        h("p",null,"لتسجيل معاملة، اختر «+ تسجيل معاملة جديدة» وأدخل رقمها وموضوعها والقسم المحالة إليه."))));
+      return;
+    }
+    if (!rows.length){ ul.replaceChildren(h("tr",null,h("td",{class:"empty",colspan:cols},"لا توجد معاملات مطابقة لمعايير البحث."))); return; }
+    ul.replaceChildren(...rows.map(t => {
+      const open = () => select(t.id);
+      const outside = !isDone(t) && t.holder && !DEPTS.includes(t.holder);
+      return h("tr",{class:"row"+(t.id===selId?" sel":""),tabindex:"0",
+          "aria-label":`معاملة ${t.ref||""}: ${t.subject||""}`, onclick:open, onkeydown:e=>{ if (e.key==="Enter"||e.key===" "){ e.preventDefault(); open(); } }},
+        h("td",{class:"c-ref"},
+          h("div",{class:"rn num"}, t.ref || "دون رقم"),
+          h("div",{class:"pills"}, statusPill(t), t.priority==="high" ? h("span",{class:"pill p-high"},"مستعجلة") : null)),
+        h("td",{class:"c-sum"},
+          h("div",{class:"subj"}, t.subject || "—"),
+          t.summary ? h("div",{class:"sum"}, t.summary) : null,
+          h("div",{class:"facts"}, [t.applicant, fmtDay(t.createdAt)].filter(Boolean).join(" · ")),
+          outside ? h("div",{class:"facts",style:"color:var(--warn)"},"محالة حالياً إلى: ", t.holder) : null),
+        ...DEPTS.map(d => h("td",{class:"dc"}, deptCell(t, d))),
+        h("td",{class:"c-last num"}, ago(lastTs(t))));
+    }));
+  }
+
+  function deptCell(t, d){
+    const s = deptState(t, d);
+    const hist = t.history || [];
+    if (s === "signed"){
+      const sg = hist.filter(e => e.action==="sign" && e.from===d);
+      const last = sg[sg.length-1];
+      return h("div",{class:"cell signed",title:`${d}: وقّعها ${sg.map(e=>e.by).join("، ")}`},
+        h("span",null,"✍ تم التوقيع"), h("b",null, sg.map(e=>e.by).join("، ")), h("span",{class:"num"}, fmtDay(last.at)));
+    }
+    if (s === "here"){
+      const arrived = [...hist].reverse().find(e => e.to === d);
+      const since = arrived ? arrived.at : lastTs(t);
+      return h("div",{class:"cell here"+(isLate(t)?" late":""),title:`${d}: المعاملة لدى القسم حالياً`},
+        h("b",null,"◀ لدى القسم حالياً"), h("span",{class:"num"}, ago(since)));
+    }
+    if (s === "passed") return h("div",{class:"cell passed",title:`${d}: وردت دون توقيع`}, h("span",null,"وردت"), h("span",null,"دون توقيع"));
+    return h("div",{class:"cell",title:`${d}: لم ترد بعد`}, "—");
+  }
+
+
+  // ---------- detail ----------
+  async function renderDetail(){
+    const box = document.getElementById("detail");
+    const t = txns.find(x => x.id === selId);
+    const scrim = document.getElementById("scrim");
+    if (!t){ box.hidden = true; scrim.hidden = true; box.replaceChildren(); return; }
+    const wasHidden = box.hidden;
+    box.hidden = false; scrim.hidden = false;
+    if (wasHidden) box.scrollTop = 0;
+    const hist = (t.history||[]).slice().reverse();
+    const signs = (t.history||[]).filter(e=>e.action==="sign");
+
+    const tl = h("ol",{class:"tl"}, hist.map(e => {
+      const a = ACTIONS[e.action] || {label:e.action, dot:""};
+      let txt;
+      if (e.action === "sign") txt = h("div",{class:"txt"}, h("span",{class:"stampmark"},"وقّع"), " ", h("strong",null,e.by||"—"), e.from ? ` (${e.from})` : "", e.to ? ` · وأُحيلت إلى ${e.to}` : "");
+      else if (e.action === "forward" || e.action === "create") txt = h("div",{class:"txt"}, e.by ? `من ${e.by} ` : "", "إلى ", h("strong",null,e.to||"—"));
+      else if (e.action === "back") txt = h("div",{class:"txt"}, "أعادها ", h("strong",null,e.by||"—"), e.to ? ` إلى ${e.to}` : "");
+      else txt = h("div",{class:"txt"}, e.by ? h("strong",null,e.by) : "");
+      const rec = nameOf(e.recordedBy);
+      return h("li",null,
+        h("span",{class:"dot "+a.dot,"aria-hidden":"true"}),
+        h("div",{class:"t1"}, h("span",{class:"act"},a.label), h("span",{class:"when num"}, fmtDate(e.at))),
+        txt,
+        e.note ? h("div",{class:"nt"},"ملاحظة: ", e.note) : null,
+        rec ? h("div",{class:"nt"},"المُدخِل: ", rec) : null);
+    }));
+
+    box.replaceChildren(h("div",{class:"detail"},
+      h("div",{class:"d-head"},
+        h("div",null, h("div",{class:"muted num"}, t.ref || "دون رقم"), h("h2",null, t.subject || "—")),
+        h("div",{style:"display:flex;gap:6px;align-items:center;flex-wrap:wrap"},
+          t.priority === "high" ? h("span",{class:"pill p-high"},"مستعجلة") : null, statusPill(t),
+          h("button",{type:"button",class:"xbtn","aria-label":"إغلاق",onclick:closeDetail},"×"))),
+      summaryBox(t),
+      h("div",{class:"now"},
+        h("div",{class:"lbl"}, isDone(t) ? "الحالة" : "الجهة الحالية"),
+        h("div",{class:"big"}, isDone(t) ? "منجزة ومغلقة" : (t.holder || "—")),
+        h("div",{class:"muted"}, `آخر إجراء ${ago(lastTs(t))} · ${fmtDate(lastTs(t))}`)),
+      h("div",null,
+        h("h3",{style:"margin-bottom:8px"},"مسار الأقسام"),
+        h("ol",{class:"route"}, DEPTS.map(d => {
+          const s = deptState(t, d);
+          const signer = s === "signed" ? (t.history||[]).filter(e => e.action==="sign" && e.from===d).map(e=>e.by).join("، ") : "";
+          return h("li",{class:s}, h("span",{class:"dn"}, d),
+            h("span",{class:"ds"}, s==="signed" ? `الموقّع: ${signer}` : s==="here" ? "لدى القسم حالياً" : s==="passed" ? "وردت دون توقيع" : "لم ترد بعد"));
+        }))),
+      h("dl",{class:"meta"},
+        h("div",null,h("dt",null,"مقدّم الطلب"),h("dd",null,t.applicant||"—")),
+        h("div",null,h("dt",null,"نوع المعاملة"),h("dd",null,t.type||"—")),
+        h("div",null,h("dt",null,"تاريخ الورود"),h("dd",{class:"num"},fmtDay(t.createdAt))),
+        h("div",null,h("dt",null,"عدد التواقيع"),h("dd",{class:"num"}, signs.length ? `${signs.length} — ${signs.map(s=>s.by).join("، ")}` : "لا يوجد بعد"))),
+      canWrite ? moveForm(t) : h("p",{class:"note info"},"صلاحيتك الحالية للاطلاع فقط. لتسجيل الإجراءات، يُرجى طلب صلاحية «مساهم» من مسؤول النظام."),
+      h("div",null, h("h3",{style:"margin-bottom:10px"},"سجل الإجراءات"), tl),
+      canWrite ? h("div",{class:"actions"}, h("button",{type:"button",class:"btn danger",onclick:()=>confirmDelete(t)},"حذف المعاملة")) : null
+    ));
+  }
+
+  function closeDetail(){ selId = null; render(); }
+
+  function summaryBox(t){
+    const box = h("div",{class:"sumbox"});
+    const show = () => {
+      box.replaceChildren(
+        h("div",{style:"display:flex;justify-content:space-between;align-items:center;gap:8px"},
+          h("h3",null,"ملخص المعاملة"),
+          canWrite ? h("button",{type:"button",class:"btn",style:"padding:4px 12px",onclick:edit}, t.summary ? "تعديل" : "+ إضافة ملخص") : null),
+        t.summary ? h("p",null,t.summary) : h("p",{class:"muted"},"لا يوجد ملخص بعد."));
+    };
+    const edit = () => {
+      const ta = h("textarea",{id:"sum-edit",placeholder:"وصف موجز لمضمون المعاملة والإجراء المطلوب"});
+      ta.value = t.summary || "";
+      const err = h("div",{class:"err",role:"alert"});
+      const save = h("button",{type:"button",class:"btn primary",onclick: async () => {
+        save.disabled = true;
+        try { await api("update",{id:t.id, fields:{summary: ta.value.trim()}}); toast("تم حفظ الملخص"); refresh(); }
+        catch(e){ handleWriteError(e, err); save.disabled = false; }
+      }},"حفظ الملخص");
+      box.replaceChildren(h("div",{class:"f"}, h("label",{for:"sum-edit"},"ملخص المعاملة"), ta), err,
+        h("div",{class:"actions"}, save, h("button",{type:"button",class:"btn",onclick:show},"إلغاء")));
+      ta.focus();
+    };
+    show();
+    return box;
+  }
+
+  function moveForm(t){
+    let action = isDone(t) ? "reopen" : "forward";
+    const opts = isDone(t) ? ["reopen","note"] : ["forward","sign","back","note","done"];
+    const seg = h("div",{class:"seg",role:"group","aria-label":"نوع الإجراء"});
+    const idx = DEPTS.indexOf(t.holder);
+    const nextDept = idx >= 0 && idx < DEPTS.length - 1 ? DEPTS[idx+1] : (idx < 0 ? DEPTS[0] : "");
+    let toWrap = deptField("mv-to", "إلى", {value: nextDept});
+    const toWrapRequired = toWrap;
+    const toWrapOptional = deptField("mv-to2", "ثم أُحيلت إلى (اختياري)", {optional:true, value: nextDept});
+    const byLbl = h("label",{for:"mv-by"},"بواسطة");
+    const byWrap = h("div",{class:"f"}, byLbl, h("input",{id:"mv-by",list:"people",placeholder:"اسم الموظف"}));
+    const err = h("div",{class:"err",role:"alert"});
+    const submit = h("button",{type:"submit",class:"btn primary"},"تسجيل الإجراء");
+    function sync(){
+      seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.a===action)));
+      const needTo = action==="forward" || action==="back" || action==="reopen";
+      toWrapRequired.hidden = !needTo;
+      toWrapOptional.hidden = action !== "sign";
+      toWrap = action === "sign" ? toWrapOptional : toWrapRequired;
+      toWrapRequired.setLabel(action==="back" ? "أُعيدت إلى *" : action==="reopen" ? "الجهة الحالية *" : "أُحيلت إلى *");
+      byLbl.textContent = action==="sign" ? "اسم الموقّع" : action==="back" ? "الموظف المُعيد" : "بواسطة (اختياري)";
+      submit.textContent = action==="sign" ? "تسجيل التوقيع" : action==="done" ? "إغلاق المعاملة" : "تسجيل الإجراء";
+    }
+    opts.forEach(a => seg.append(h("button",{type:"button","data-a":a,onclick:()=>{action=a;err.textContent="";sync();}}, ACTIONS[a].label)));
+    const form = h("form",{class:"box",onsubmit: async ev => {
+      ev.preventDefault();
+      const to = (action==="forward"||action==="back"||action==="reopen"||action==="sign") ? toWrap.getValue() : "";
+      const by = form.querySelector("#mv-by").value.trim();
+      const note = form.querySelector("#mv-note").value.trim();
+      if ((action==="forward"||action==="back"||action==="reopen") && !to){ err.textContent = "يُرجى تحديد الجهة المحالة إليها المعاملة."; return; }
+      if ((action==="sign"||action==="back") && !by){ err.textContent = action==="sign" ? "يُرجى إدخال اسم الموقّع." : "يُرجى إدخال اسم الموظف المُعيد."; return; }
+      if (action==="note" && !note){ err.textContent = "يُرجى إدخال نص الملاحظة."; return; }
+      submit.disabled = true;
+      const entry = {uid: uid(), at: Date.now(), action, from: isDone(t) ? "" : (t.holder || ""), by, to, note, recordedBy: SESSION.name};
+      const patch = {history: [...(t.history||[]), entry]};
+      if (to && action!=="note" && action!=="done") patch.holder = to;
+      if (action==="done") patch.status = "done";
+      if (action==="reopen") patch.status = "open";
+      patch.updatedAt = entry.at;
+      try { await api("addEntry",{id:t.id, entry, patch:{holder: patch.holder, status: patch.status}}); refresh(); toast(action==="sign" ? "تم تسجيل التوقيع" : action==="done" ? "تم إغلاق المعاملة" : "تم تسجيل الإجراء"); }
+      catch(e){ handleWriteError(e, err); submit.disabled = false; }
+    }},
+      h("h3",null,"تسجيل إجراء جديد"), seg,
+      h("div",{class:"fgrid"}, toWrapRequired, toWrapOptional, byWrap,
+        h("div",{class:"f full"}, h("label",{for:"mv-note"},"ملاحظة (اختياري)"), h("textarea",{id:"mv-note",placeholder:"مثال: بانتظار كتاب من الجهة الطالبة"}))),
+      err, h("div",{class:"actions"}, submit));
+    sync();
+    return form;
+  }
+
+  function updateDatalists(){
+    const holders = new Set(DEPTS), people = new Set();
+    for (const t of txns){ if (t.holder) holders.add(t.holder); for (const e of t.history||[]){ if (e.to) holders.add(e.to); if (e.by) people.add(e.by); } }
+    for (const [id,set] of [["holders",holders],["people",people]]){
+      let dl = document.getElementById(id);
+      if (!dl){ dl = h("datalist",{id}); document.body.append(dl); }
+      dl.replaceChildren(...[...set].sort().map(v => h("option",{value:v})));
+    }
+  }
+
+  // ---------- new / delete ----------
+  function openNew(){
+    if (!canWrite) return;
+    const year = new Date().getFullYear();
+    const n = txns.filter(t => (t.ref||"").includes(String(year))).length + 1;
+    const err = h("div",{class:"err",role:"alert"});
+    const close = () => ov.remove();
+    const save = h("button",{type:"submit",class:"btn primary"},"حفظ المعاملة");
+    const holderField = deptField("n-holder", "الجهة الحالية", {required:true, value: DEPTS[0]});
+    const form = h("form",{class:"dialog",onsubmit: async ev => {
+      ev.preventDefault();
+      const v = id => form.querySelector("#"+id).value.trim();
+      const ref = v("n-ref"), subject = v("n-subj"), holder = holderField.getValue();
+      if (!subject){ err.textContent = "يُرجى إدخال موضوع المعاملة."; return; }
+      if (!holder){ err.textContent = "يُرجى تحديد الجهة الموجودة لديها المعاملة حالياً."; return; }
+      save.disabled = true;
+      const now = Date.now();
+      const data = {ref, subject, summary:v("n-sum"), applicant:v("n-app"), type:v("n-type"), priority: form.querySelector("#n-pri").value,
+        holder, status:"open", createdAt: now, updatedAt: now, createdBy: SESSION.name, id: uid(),
+        history:[{uid: uid(), at:now, action:"create", by:v("n-from"), to:holder, note:v("n-note"), recordedBy: SESSION.name}]};
+      try { const r = await api("create",{data}); selId = r.id; close(); toast("تم تسجيل المعاملة"); await refresh(); }
+      catch(e){ handleWriteError(e, err); save.disabled = false; }
+    }},
+      h("h2",null,"تسجيل معاملة جديدة"),
+      h("div",{class:"fgrid"},
+        h("div",{class:"f"}, h("label",{for:"n-ref"},"رقم المعاملة"), h("input",{id:"n-ref",value:`${year}/${String(n).padStart(4,"0")}`,class:"num"})),
+        h("div",{class:"f"}, h("label",{for:"n-pri"},"الأولوية"), h("select",{id:"n-pri"}, h("option",{value:"normal"},"عادية"), h("option",{value:"high"},"مستعجلة"))),
+        h("div",{class:"f full"}, h("label",{for:"n-subj"},"الموضوع *"), h("input",{id:"n-subj",placeholder:"مثال: طلب إجازة سنوية"})),
+        h("div",{class:"f full"}, h("label",{for:"n-sum"},"ملخص المعاملة"), h("textarea",{id:"n-sum",placeholder:"وصف موجز لمضمون المعاملة والإجراء المطلوب"})),
+        h("div",{class:"f"}, h("label",{for:"n-app"},"مقدّم الطلب"), h("input",{id:"n-app",placeholder:"اسم المواطن أو الموظف"})),
+        h("div",{class:"f"}, h("label",{for:"n-type"},"نوع المعاملة"), h("input",{id:"n-type",list:"types",placeholder:"مثال: كتاب رسمي"})),
+        h("div",{class:"f"}, h("label",{for:"n-from"},"وردت من"), h("input",{id:"n-from",list:"holders",placeholder:"مثال: الديوان"})),
+        holderField,
+        h("div",{class:"f full"}, h("label",{for:"n-note"},"ملاحظة"), h("textarea",{id:"n-note"}))),
+      err,
+      h("div",{class:"actions"}, save, h("button",{type:"button",class:"btn",onclick:close},"إلغاء")));
+    const ov = h("div",{class:"overlay",dir:"rtl",onclick:e=>{ if (e.target===ov) close(); }}, form);
+    document.body.append(ov);
+    form.querySelector("#n-subj").focus();
+  }
+
+  function openDepts(){
+    if (!canWrite) return;
+    const list = h("div",{style:"display:grid;gap:8px"});
+    const addRow = (val="") => {
+      const n = list.children.length + 1;
+      const inp = h("input",{id:"dept-"+n,placeholder:"اسم القسم"}); inp.value = val;
+      const row = h("div",{class:"f",style:"flex-direction:row;align-items:center;gap:8px"},
+        h("span",{class:"stepn num",style:"display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:50%;border:1px solid var(--line)"}, n),
+        inp, h("button",{type:"button",class:"xbtn","aria-label":"حذف القسم",onclick:()=>{ row.remove(); renumber(); }},"×"));
+      list.append(row);
+    };
+    const renumber = () => [...list.children].forEach((r,i) => r.querySelector(".stepn").textContent = i+1);
+    DEPTS.forEach(d => addRow(d));
+    if (DEPTS.length < 5) addRow("");
+    const err = h("div",{class:"err",role:"alert"});
+    const close = () => ov.remove();
+    const adminPin = h("input",{id:"dept-admin",type:"password",inputmode:"numeric",autocomplete:"off",placeholder:"رمز المسؤول"});
+    const save = h("button",{type:"button",class:"btn primary",onclick: async () => {
+      const names = [...list.querySelectorAll("input:not(#dept-admin)")].map(i => i.value.trim()).filter(Boolean);
+      if (!names.length){ err.textContent = "يجب إدخال قسم واحد على الأقل."; return; }
+      if (new Set(names).size !== names.length){ err.textContent = "يوجد اسم قسم مكرر."; return; }
+      save.disabled = true;
+      try { const r = await api("setDepts",{list: names, adminPin: adminPin.value.trim()}); DEPTS = r.depts || names; close(); toast("تم حفظ الأقسام"); render(); }
+      catch(e){ handleWriteError(e, err); save.disabled = false; }
+    }},"حفظ الأقسام");
+    const ov = h("div",{class:"overlay",dir:"rtl",onclick:e=>{ if (e.target===ov) close(); }},
+      h("div",{class:"dialog",role:"dialog","aria-modal":"true"},
+        h("h2",null,"إدارة الأقسام"),
+        h("p",{class:"muted",style:"margin:0"},"الأقسام التي تمر بها المعاملة وفق الترتيب المعتمد. يظهر كل قسم في عمود مستقل في الجدول الرئيسي."),
+        list,
+        h("div",null,h("button",{type:"button",class:"btn",onclick:()=>{ addRow(""); list.lastChild.querySelector("input").focus(); }},"+ إضافة قسم")),
+        h("p",{class:"muted",style:"margin:0;font-size:.85rem"},"تنبيه: تعديل اسم قسم قائم لا ينطبق على التواقيع المسجّلة سابقاً باسمه القديم."),
+        h("div",{class:"f"}, h("label",{for:"dept-admin"},"رمز المسؤول *"), adminPin),
+        err,
+        h("div",{class:"actions"}, save, h("button",{type:"button",class:"btn",onclick:close},"إلغاء"))));
+    document.body.append(ov);
+    const empty = [...list.querySelectorAll("input:not(#dept-admin)")].find(i => !i.value); (empty || list.querySelector("input"))?.focus();
+  }
+
+  function confirmDelete(t){
+    const close = () => ov.remove();
+    const err = h("div",{class:"err",role:"alert"});
+    const ov = h("div",{class:"overlay",dir:"rtl",onclick:e=>{ if (e.target===ov) close(); }},
+      h("div",{class:"dialog",role:"dialog","aria-modal":"true"},
+        h("h2",null,"تأكيد حذف المعاملة"),
+        h("div",{class:"f"}, h("label",{for:"del-admin"},"رمز المسؤول *"), h("input",{id:"del-admin",type:"password",inputmode:"numeric",autocomplete:"off"})),
+        h("p",null,`سيتم حذف المعاملة «${t.subject||t.ref}» وسجل إجراءاتها بالكامل بشكل نهائي لدى جميع المستخدمين.`),
+        err,
+        h("div",{class:"actions"},
+          h("button",{type:"button",class:"btn primary",style:"background:var(--stamp);border-color:var(--stamp)",onclick: async () => {
+            try { await api("delete",{id:t.id, adminPin: document.getElementById("del-admin").value.trim()}); selId = null; close(); toast("تم حذف المعاملة"); await refresh(); }
+            catch(e){ handleWriteError(e, err); }
+          }},"تأكيد الحذف"),
+          h("button",{type:"button",class:"btn",onclick:close},"إلغاء"))));
+    document.body.append(ov);
+  }
+
+  function handleWriteError(e, el){
+    const c = e?.code;
+    if (c === "admin") el.textContent = "رمز المسؤول غير صحيح.";
+    else if (c === "pin"){ el.textContent = "انتهت صلاحية رمز الدخول. يُرجى تسجيل الدخول مجدداً."; logout(); }
+    else if (c === "not_found") el.textContent = "لم تعد هذه المعاملة موجودة. قد تكون حُذفت من مستخدم آخر.";
+    else el.textContent = "تعذّر الحفظ. يُرجى التحقق من الاتصال وإعادة المحاولة.";
+  }
+
+
+  function select(id){ selId = id; render(); document.querySelector("#detail .xbtn")?.focus(); }
+  document.getElementById("scrim").addEventListener("click", closeDetail);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && selId && !document.querySelector(".overlay")) closeDetail(); });
+  function render(){ renderStats(); renderList(); renderDetail(); updateDatalists(); }
+
+  // ---------- install as app ----------
+  function openHelp(){
+    const close = () => ov.remove();
+    const step = (title, items) => h("div",{style:"display:grid;gap:4px"}, h("h3",null,title), h("ol",{style:"margin:0;padding-inline-start:22px;display:grid;gap:2px"}, items.map(i => h("li",null,i))));
+    const link = location.href.split("#")[0].split("?")[0];
+    const linkBox = h("input",{id:"app-link",readonly:true,class:"num",style:"direction:ltr"});
+    linkBox.value = link;
+    const copy = h("button",{type:"button",class:"btn",onclick: async () => {
+      try { await navigator.clipboard.writeText(link); copy.textContent = "تم النسخ"; } catch { linkBox.select(); copy.textContent = "حدّد الرابط وانسخه"; }
+    }},"نسخ الرابط");
+    const ov = h("div",{class:"overlay",dir:"rtl",onclick:e=>{ if (e.target===ov) close(); }},
+      h("div",{class:"dialog",role:"dialog","aria-modal":"true"},
+        h("h2",null,"تثبيت النظام كتطبيق"),
+        h("p",{class:"muted",style:"margin:0"},"يعمل النظام عبر رابط واحد مشترك، ويمكن تثبيته على الهاتف أو الحاسوب ليُفتح بأيقونة مستقلة كأي تطبيق. لا يلزم إنشاء حساب، ويكفي رمز الدخول."),
+        h("div",{class:"f"}, h("label",{for:"app-link"},"رابط النظام"), h("div",{style:"display:flex;gap:8px"}, linkBox, copy)),
+        step("على هاتف iPhone", ["افتح الرابط في متصفح Safari.","اضغط زر المشاركة (المربع والسهم).","اختر «إضافة إلى الشاشة الرئيسية» ثم «إضافة»."]),
+        step("على هاتف Android", ["افتح الرابط في متصفح Chrome.","اضغط قائمة المتصفح (⋮).","اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»."]),
+        step("على الحاسوب", ["افتح الرابط في متصفح Chrome أو Edge.","اضغط أيقونة التثبيت في شريط العنوان، أو من القائمة اختر «تثبيت نظام متابعة المعاملات»."]),
+        h("div",{class:"actions"}, h("button",{type:"button",class:"btn primary",onclick:close},"إغلاق"))));
+    document.body.append(ov);
+  }
+
+  // ---------- sign in / refresh ----------
+  let lastLoad = 0, loading = false;
+  async function refresh(){
+    if (!SESSION.pin || loading) return;
+    loading = true;
+    try {
+      const r = await api("list");
+      txns = r.txns || [];
+      if (Array.isArray(r.depts) && r.depts.length) DEPTS = r.depts;
+      if (deptFilter && !DEPTS.includes(deptFilter)) deptFilter = "";
+      if (selId && !txns.some(t=>t.id===selId)) selId = null;
+      lastLoad = Date.now();
+      if (!document.getElementById("banner").classList.contains("info")) banner("");
+      const busy = document.getElementById("sum-edit") || document.querySelector(".overlay") ||
+        [...document.querySelectorAll("#detail form.box input, #detail form.box textarea")].some(i => i.value.trim());
+      if (busy){ renderStats(); renderList(); updateDatalists(); } else render();
+    } catch(e){
+      if (e.code === "pin"){ logout(); return; }
+      banner("تعذّر الاتصال بقاعدة البيانات. قد تكون البيانات المعروضة غير محدّثة، وستتم إعادة المحاولة تلقائياً.");
+    } finally { loading = false; }
+  }
+  function logout(){
+    SESSION.pin = ""; store.set("pin",""); txns = []; selId = null;
+    document.getElementById("logoutBtn").hidden = true;
+    showLogin();
+  }
+  function showLogin(msg){
+    if (document.getElementById("login")) return;
+    const err = h("div",{class:"err",role:"alert"}, msg || "");
+    const nameIn = h("input",{id:"lg-name",autocomplete:"name",placeholder:"مثال: محمد أحمد"}); nameIn.value = store.get("name");
+    const pinIn = h("input",{id:"lg-pin",type:"password",inputmode:"numeric",autocomplete:"current-password"});
+    const go = h("button",{type:"submit",class:"btn primary"},"دخول");
+    const form = h("form",{class:"dialog",onsubmit: async ev => {
+      ev.preventDefault();
+      const name = nameIn.value.trim(), pin = pinIn.value.trim();
+      if (!name){ err.textContent = "يُرجى إدخال الاسم."; return; }
+      if (!pin){ err.textContent = "يُرجى إدخال رمز الدخول."; return; }
+      go.disabled = true; err.textContent = "";
+      SESSION.pin = pin; SESSION.name = name;
+      try {
+        await api("checkAdmin").catch(e => { if (e.code !== "admin") throw e; });
+        store.set("pin", pin); store.set("name", name);
+        ov.remove(); afterLogin();
+      } catch(e){
+        SESSION.pin = "";
+        err.textContent = e.code === "pin" ? "رمز الدخول غير صحيح." : "تعذّر الاتصال بالخادم. يُرجى التحقق من الاتصال وإعادة المحاولة.";
+        go.disabled = false;
+      }
+    }},
+      h("h2",null,"نظام متابعة المعاملات"),
+      h("p",{class:"muted",style:"margin:0"},"يُرجى إدخال اسمك ورمز الدخول المعتمد. يظهر الاسم في سجل الإجراءات التي تسجّلها."),
+      h("div",{class:"f"}, h("label",{for:"lg-name"},"الاسم *"), nameIn),
+      h("div",{class:"f"}, h("label",{for:"lg-pin"},"رمز الدخول *"), pinIn),
+      err, h("div",{class:"actions"}, go));
+    const ov = h("div",{class:"overlay",id:"login",dir:"rtl"}, form);
+    document.body.append(ov);
+    (nameIn.value ? pinIn : nameIn).focus();
+  }
+  function afterLogin(){
+    document.getElementById("logoutBtn").hidden = false;
+    document.getElementById("list").replaceChildren(h("tr",null,h("td",{class:"empty",colspan:9},"جارٍ تحميل المعاملات…")));
+    refresh();
+  }
+
+  // ---------- wiring ----------
+  document.getElementById("helpBtn").addEventListener("click", openHelp);
+  document.getElementById("logoutBtn").addEventListener("click", logout);
+  document.getElementById("newBtn").addEventListener("click", openNew);
+  document.getElementById("deptBtn").addEventListener("click", openDepts);
+  document.getElementById("q").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); if (query && filter !== "all") filter = "all"; renderStats(); renderList(); });
+  document.querySelectorAll(".stat").forEach(b => b.addEventListener("click", () => { filter = b.dataset.f; renderStats(); renderList(); }));
+  const types = h("datalist",{id:"types"}, ["كتاب رسمي","طلب إجازة","طلب شراء","معاملة مالية","شكوى","تعميم"].map(v=>h("option",{value:v})));
+  document.body.append(types);
+
+  setInterval(() => { if (document.visibilityState === "visible" && Date.now() - lastLoad > 25000) refresh(); }, 5000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && Date.now() - lastLoad > 10000) refresh(); });
+  if (!API_URL){
+    banner("لم يتم ربط النظام بقاعدة البيانات بعد. يُرجى إكمال خطوات الإعداد ثم وضع رابط الخادم في الملف transactions/config.js.");
+    document.getElementById("list").replaceChildren(h("tr",null,h("td",{class:"empty",colspan:9},"النظام غير مرتبط بقاعدة بيانات.")));
+    document.getElementById("newBtn").disabled = true; document.getElementById("deptBtn").disabled = true;
+  } else {
+    SESSION.pin = store.get("pin"); SESSION.name = store.get("name");
+    if (SESSION.pin && SESSION.name) afterLogin(); else showLogin();
+  }
+})();
+</script>
+</body>
+</html>
