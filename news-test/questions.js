@@ -3,7 +3,7 @@
 // If you change a question after staff have started, old and new results are no longer comparable.
 const Q = [
  {
-  "q": "A patient is admitted to your ward. What is the maximum time allowed to complete the first NEWS?",
+  "q": "A patient is admitted to your ward. When must the first NEWS be completed?",
   "o": [
    "Within 1 hour of admission",
    "Within 4 hours of admission",
