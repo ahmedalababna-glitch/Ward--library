@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Code AI</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Code AI">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f172a">
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<style>
+:root{--bg:#0f172a;--panel:#111c33;--card:#17223d;--line:#24324f;--ink:#e5e7eb;--muted:#94a3b8;--acc:#22c55e;--acc2:#38bdf8;--err:#f87171}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Roboto,system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px;padding:10px 12px;padding-top:max(10px,env(safe-area-inset-top));background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0;flex:1;display:flex;align-items:center;gap:8px}
+header h1 img{width:28px;height:28px;border-radius:7px}
+button{font:inherit;color:inherit;cursor:pointer}
+.hbtn{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px}
+main{flex:1;overflow-y:auto;padding:14px 12px 8px}
+.wrap{max-width:860px;margin:0 auto}
+.msg{margin:0 0 14px;display:flex}
+.msg.user{justify-content:flex-start}
+.bubble{max-width:100%;border-radius:14px;padding:10px 14px;overflow-wrap:anywhere}
+.user .bubble{background:#1e3a5f;max-width:88%}
+.ai .bubble{background:var(--card);border:1px solid var(--line);width:100%}
+.bubble pre{direction:ltr;text-align:left;background:#0b1222;border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto;font-size:13px;position:relative}
+.bubble code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+.bubble :not(pre)>code{background:#0b1222;padding:1px 5px;border-radius:5px;direction:ltr;unicode-bidi:embed}
+.bubble p{margin:6px 0}
+.bubble table{border-collapse:collapse;display:block;overflow-x:auto}
+.bubble td,.bubble th{border:1px solid var(--line);padding:4px 8px}
+.copy{position:absolute;top:6px;right:6px;font-size:11px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:2px 8px;color:var(--muted)}
+.think{color:var(--muted);font-size:13px;border-inline-start:3px solid var(--line);padding-inline-start:10px;margin:4px 0 8px;white-space:pre-wrap;max-height:160px;overflow:auto}
+.status{color:var(--acc2);font-size:13px;margin:6px 0}
+.err{color:var(--err)}
+.file{display:flex;align-items:center;gap:10px;background:#0b1222;border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0}
+.file .ic{font-size:22px}
+.file .nm{flex:1;min-width:0}
+.file .nm b{display:block;direction:ltr;text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file .nm span{color:var(--muted);font-size:12px}
+.file button{background:var(--acc);color:#04210f;border:0;border-radius:9px;padding:7px 12px;font-weight:600;font-size:13px}
+.file button.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+footer{background:var(--panel);border-top:1px solid var(--line);padding:8px 10px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.composer{max-width:860px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;resize:none;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;max-height:180px;min-height:46px}
+.send{background:var(--acc);border:0;border-radius:12px;width:48px;height:46px;font-size:20px;color:#04210f;font-weight:700}
+.send:disabled{opacity:.5}
+.attach{background:var(--card);border:1px solid var(--line);border-radius:12px;width:44px;height:46px;font-size:18px}
+.chips{max-width:860px;margin:0 auto 6px;display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;direction:ltr}
+.chip button{background:none;border:0;color:var(--err);padding:0 0 0 6px}
+.welcome{text-align:center;color:var(--muted);padding:24px 8px}
+.welcome h2{color:var(--ink);margin:6px 0}
+.welcome img{width:72px;height:72px;border-radius:18px}
+.ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:16px;text-align:start}
+.ideas button{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;font-size:14px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(480px,94vw);padding:18px}
+dialog::backdrop{background:#000a}
+dialog h3{margin:0 0 10px}
+dialog label{display:block;margin:12px 0 4px;font-size:14px;color:var(--muted)}
+dialog input,dialog select{width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font:inherit}
+dialog input{direction:ltr}
+dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+dialog .row button{border-radius:10px;padding:8px 16px;border:1px solid var(--line);background:var(--card)}
+dialog .row .ok{background:var(--acc);color:#04210f;border:0;font-weight:700}
+.note{font-size:12px;color:var(--muted);margin-top:8px}
+.note a{color:var(--acc2)}
+#install{display:flex;align-items:center;gap:10px;max-width:860px;margin:0 auto 8px;background:#13304a;border:1px solid #1f4d73;border-radius:12px;padding:8px 12px;font-size:13px}
+#install[hidden]{display:none}
+#install p{flex:1;margin:0}
+#install button{border:0;border-radius:9px;padding:6px 12px;background:var(--acc2);color:#04121f;font-weight:700}
+#install .x{background:none;color:var(--muted);padding:4px}
+</style>
+</head>
+<body>
+<header>
+  <h1><img src="icon-192.png" alt=""><span data-t="title"></span></h1>
+  <button class="hbtn" id="langBtn" type="button"></button>
+  <button class="hbtn" id="newBtn" type="button" data-t="new"></button>
+  <button class="hbtn" id="setBtn" type="button" aria-label="Settings">⚙️</button>
+</header>
+
+<main id="main"><div class="wrap" id="chat"></div></main>
+
+<footer>
+  <div id="install" hidden><p id="instTxt"></p><button type="button" id="instGo" data-t="install"></button><button type="button" class="x" id="instX">✕</button></div>
+  <div class="chips" id="chips"></div>
+  <div class="composer">
+    <button class="attach" id="attBtn" type="button" title="Attach">📎</button>
+    <input type="file" id="fileIn" multiple hidden accept=".xlsx,.csv,.txt,.md,.json,.py,.js,.ts,.html,.css,.java,.c,.cpp,.cs,.php,.sql,.xml,.yaml,.yml,.vba,.bas,.pdf,image/*">
+    <textarea id="input" rows="1"></textarea>
+    <button class="send" id="sendBtn" type="button">➤</button>
+  </div>
+</footer>
+
+<dialog id="setDlg">
+  <h3 data-t="settings"></h3>
+  <label for="keyIn" data-t="apiKey"></label>
+  <input id="keyIn" type="password" placeholder="sk-ant-..." autocomplete="off">
+  <div class="note" data-t="keyNote"></div>
+  <label for="modelIn" data-t="model"></label>
+  <select id="modelIn">
+    <option value="claude-opus-5-5">Claude Opus 5.5</option>
+    <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+    <option value="claude-fable-5-2">Claude Fable 5.2</option>
+  </select>
+  <div class="note" data-t="modelNote"></div>
+  <label for="effortIn" data-t="effort"></label>
+  <select id="effortIn">
+    <option value="low">low</option>
+    <option value="medium">medium</option>
+    <option value="high">high</option>
+    <option value="xhigh">xhigh</option>
+  </select>
+  <div class="row"><button type="button" id="setCancel" data-t="cancel"></button><button type="button" class="ok" id="setSave" data-t="save"></button></div>
+</dialog>
+
+<script>
+// ---------- Text in both languages ----------
+const T = {
+  ar: {
+    title: "مساعد البرمجة", new: "جديد", settings: "الإعدادات", apiKey: "مفتاح Claude API",
+    keyNote: 'المفتاح بيتخزن على هذا الجهاز فقط. بتجيبه من <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>، والاستخدام بينحسب على حسابك هناك.',
+    model: "الموديل", modelNote: "Opus 5.5 هو الافتراضي والأفضل للبرمجة. Sonnet 5.5 أرخص وأسرع. Fable 5.2 الأقوى والأغلى.",
+    effort: "مستوى التفكير", cancel: "إلغاء", save: "حفظ", placeholder: "شو بدك أعملك؟ برنامج، Excel، Word…",
+    welcomeH: "أهلاً! أنا مساعدك البرمجي", welcomeP: "بعملك أي برنامج أو كود، ملفات Excel بمعادلات، ملفات Word، وبشرحلك وبصلحلك الأخطاء.",
+    ideas: ["اعملي ملف Excel لمتابعة مصاريف البيت مع معادلات ومجموع شهري", "اعملي نموذج Word لتقرير تسليم مناوبة تمريض", "اكتبلي برنامج بايثون بيحسب جرعات الأدوية حسب الوزن", "اعملي صفحة ويب فيها آلة حاسبة"],
+    needKey: "حط مفتاح الـ API من الإعدادات ⚙️ أول.", thinking: "عم بفكر…", making: "عم بجهز الملف: ", made: "جاهز",
+    download: "تنزيل", preview: "معاينة", copy: "نسخ", copied: "تم النسخ", stopped: "توقف الرد.", refused: "الموديل رفض هذا الطلب. جرّب تصيغه بطريقة ثانية.",
+    errAuth: "المفتاح غلط أو منتهي. افحصه بالإعدادات.", errRate: "كثير طلبات. استنى دقيقة وجرّب.", errNet: "مشكلة بالاتصال. افحص الإنترنت.", err: "صار خطأ: ",
+    install: "تثبيت", instTxt: "<b>ثبّت مساعد البرمجة</b> كتطبيق على جهازك.",
+    instIos: "<b>للتثبيت:</b> اضغط زر المشاركة، بعدين «إضافة إلى الشاشة الرئيسية».", instOther: "<b>للتثبيت:</b> افتح قائمة المتصفح ⋮ واختار «تثبيت التطبيق».",
+    confirmNew: "تبدأ محادثة جديدة؟ الملفات الحالية رح تختفي.", attachRead: "ملف مرفق", tooBig: "الملف كبير كثير: "
+  },
+  en: {
+    title: "Code AI", new: "New", settings: "Settings", apiKey: "Claude API key",
+    keyNote: 'The key is stored on this device only. Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>; usage is billed to that account.',
+    model: "Model", modelNote: "Opus 5.5 is the default and best for coding. Sonnet 5.5 is cheaper and faster. Fable 5.2 is the strongest and most expensive.",
+    effort: "Thinking effort", cancel: "Cancel", save: "Save", placeholder: "What should I build? A program, Excel, Word…",
+    welcomeH: "Hi! I'm your coding assistant", welcomeP: "I build any program or code, Excel files with formulas, Word documents, and I explain and fix errors.",
+    ideas: ["Make an Excel household budget with formulas and monthly totals", "Make a Word template for a nursing shift handover report", "Write a Python program that calculates drug doses by weight", "Build a web page with a calculator"],
+    needKey: "Add your API key in Settings ⚙️ first.", thinking: "Thinking…", making: "Preparing file: ", made: "Ready",
+    download: "Download", preview: "Preview", copy: "Copy", copied: "Copied", stopped: "Response stopped.", refused: "The model declined this request. Try rephrasing it.",
+    errAuth: "The key is wrong or expired. Check it in Settings.", errRate: "Too many requests. Wait a minute and try again.", errNet: "Connection problem. Check the internet.", err: "Error: ",
+    install: "Install", instTxt: "<b>Install Code AI</b> as an app on this device.",
+    instIos: "<b>To install:</b> tap Share, then “Add to Home Screen”.", instOther: "<b>To install:</b> open the browser menu ⋮, then “Install app”.",
+    confirmNew: "Start a new chat? Current files will be cleared.", attachRead: "Attached file", tooBig: "File too large: "
+  }
+};
+let LANG = localStorage.getItem("cai_lang") || ((navigator.language || "").toLowerCase().startsWith("en") ? "en" : "ar");
+const t = k => T[LANG][k];
+</script>
+
+<script type="module">
+import Anthropic from "https://esm.sh/@anthropic-ai/sdk@1.16.0";
+import * as docxLib from "https://cdn.jsdelivr.net/npm/docx@9.5.1/+esm";
+
+const $ = id => document.getElementById(id);
+const chat = $("chat"), main = $("main"), input = $("input"), sendBtn = $("sendBtn");
+
+// ---------- Language ----------
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.documentElement.dir = LANG === "ar" ? "rtl" : "ltr";
+  document.querySelectorAll("[data-t]").forEach(el => { el.innerHTML = t(el.dataset.t); });
+  $("langBtn").textContent = LANG === "ar" ? "English" : "عربي";
+  input.placeholder = t("placeholder");
+  document.title = t("title");
+  if (!history.length) showWelcome();
+  $("instTxt").innerHTML = installText;
+}
+$("langBtn").onclick = () => { LANG = LANG === "ar" ? "en" : "ar"; localStorage.setItem("cai_lang", LANG); installText = t("instTxt"); applyLang(); };
+
+// ---------- Settings ----------
+const cfg = () => ({
+  key: localStorage.getItem("cai_key") || "",
+  model: localStorage.getItem("cai_model") || "claude-opus-5-5",
+  effort: localStorage.getItem("cai_effort") || "high",
+});
+$("setBtn").onclick = () => { const c = cfg(); $("keyIn").value = c.key; $("modelIn").value = c.model; $("effortIn").value = c.effort; $("setDlg").showModal(); };
+$("setCancel").onclick = () => $("setDlg").close();
+$("setSave").onclick = () => {
+  localStorage.setItem("cai_key", $("keyIn").value.trim());
+  localStorage.setItem("cai_model", $("modelIn").value);
+  localStorage.setItem("cai_effort", $("effortIn").value);
+  $("setDlg").close();
+};
+
+// ---------- System prompt and tools ----------
+const SYSTEM = `You are "Code AI", a personal programming assistant. You specialise in software and in building files people use at work.
+
+What you do:
+- Write complete, working programs and code in any language (Python, JavaScript, HTML/CSS, Java, C#, C/C++, SQL, VBA/Excel macros, Google Apps Script, PHP, Bash, and others). Explain, review, and debug code the user pastes or attaches.
+- Build Excel workbooks with the create_excel tool: real formulas (start the cell text with "="), clear headers, sensible column widths, number formats, and several sheets when useful.
+- Build Word documents with the create_word tool: headings, paragraphs, lists and tables, ready to print or fill in.
+- Save any program, script, web page or text file with the create_file tool so the user can download it. For a single-page app or web tool, put HTML, CSS and JS in one .html file so it opens with no setup.
+
+How you work:
+- Reply in the language the user writes in (Arabic or English). Keep code, file names, formulas and identifiers in English. Sheet and column titles follow the user's language unless they ask otherwise.
+- When the request is clear enough, build it right away rather than asking questions; pick sensible defaults and say briefly which ones you chose. Ask only when a missing detail would change the result substantially.
+- Deliver files through the tools instead of pasting long file contents into the chat. After creating files, give a short summary: what each file does and how to open or run it (for example, which program to install, or the command to run).
+- Code must be complete: no placeholders such as "rest of code here". Prefer clear, commented code a beginner can follow.
+- For Arabic Word documents set rtl to true; for Arabic Excel sheets set rtl to true on the sheet.
+- If an attached Excel file is provided as text, preserve its structure when asked to modify it, and produce a new workbook with create_excel.`;
+
+const TOOLS = [
+  {
+    name: "create_file",
+    description: "Create a downloadable text file: source code in any language, an HTML app, a script, CSV, JSON, Markdown, a VBA module (.bas), etc. Use one call per file.",
+    eager_input_streaming: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        filename: { type: "string", description: "File name with extension, e.g. app.py or calculator.html" },
+        content: { type: "string", description: "The complete file contents" },
+        description: { type: "string", description: "One short line describing the file" }
+      },
+      required: ["filename", "content"]
+    }
+  },
+  {
+    name: "create_excel",
+    description: "Create a real .xlsx Excel workbook. Each sheet has rows (arrays of cell values). A string starting with '=' is written as a formula (English function names, comma separators, e.g. =SUM(B2:B10)). The first row is styled as a header when header is true.",
+    eager_input_streaming: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        filename: { type: "string", description: "Ends with .xlsx" },
+        description: { type: "string" },
+        sheets: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", description: "Sheet name, max 31 characters" },
+              rtl: { type: "boolean", description: "Right-to-left sheet (Arabic)" },
+              header: { type: "boolean", description: "Style the first row as a bold, colored header with filters. Default true" },
+              column_widths: { type: "array", items: { type: "number" }, description: "Width per column, in characters" },
+              number_formats: { type: "object", description: "Map of column letter to Excel number format, e.g. {\"C\": \"#,##0.00\", \"D\": \"yyyy-mm-dd\", \"E\": \"0%\"}" },
+              rows: { type: "array", items: { type: "array", items: {} }, description: "Rows of cell values: string, number, boolean or null" }
+            },
+            required: ["name", "rows"]
+          }
+        }
+      },
+      required: ["filename", "sheets"]
+    }
+  },
+  {
+    name: "create_word",
+    description: "Create a real .docx Word document from a list of blocks.",
+    eager_input_streaming: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        filename: { type: "string", description: "Ends with .docx" },
+        description: { type: "string" },
+        rtl: { type: "boolean", description: "Right-to-left document (Arabic)" },
+        blocks: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              type: { type: "string", enum: ["title", "heading1", "heading2", "heading3", "paragraph", "bullet", "numbered", "table", "page_break"] },
+              text: { type: "string", description: "Text for title, headings, paragraphs and list items. **bold** is supported." },
+              rows: { type: "array", items: { type: "array", items: { type: "string" } }, description: "For tables: first row is the header" }
+            },
+            required: ["type"]
+          }
+        }
+      },
+      required: ["filename", "blocks"]
+    }
+  }
+];
+
+// ---------- State ----------
+let history = [];          // messages sent to the API (full content blocks kept)
+let pending = [];          // attachments for the next message
+let busy = false, controller = null;
+const files = new Map();   // filename -> {blob, text}
+
+// ---------- Rendering helpers ----------
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function md(text) {
+  const html = DOMPurify.sanitize(marked.parse(text || ""));
+  const div = document.createElement("div");
+  div.innerHTML = html;
+  div.querySelectorAll("pre").forEach(pre => {
+    const b = document.createElement("button");
+    b.className = "copy"; b.textContent = t("copy");
+    b.onclick = () => { navigator.clipboard.writeText((pre.querySelector("code") || pre).innerText); b.textContent = t("copied"); setTimeout(() => b.textContent = t("copy"), 1200); };
+    pre.appendChild(b);
+  });
+  div.querySelectorAll("a").forEach(a => { a.target = "_blank"; a.rel = "noopener"; });
+  return div;
+}
+const atBottom = () => main.scrollHeight - main.scrollTop - main.clientHeight < 120;
+const scroll = (force) => { if (force || atBottom()) main.scrollTop = main.scrollHeight; };
+
+function showWelcome() {
+  chat.innerHTML = `<div class="welcome"><img src="icon-192.png" alt=""><h2>${esc(t("welcomeH"))}</h2><p>${esc(t("welcomeP"))}</p><div class="ideas"></div></div>`;
+  const box = chat.querySelector(".ideas");
+  t("ideas").forEach(s => { const b = document.createElement("button"); b.textContent = s; b.onclick = () => { input.value = s; send(); }; box.appendChild(b); });
+}
+function addUser(text, names) {
+  if (!history.length) chat.innerHTML = "";
+  const m = document.createElement("div");
+  m.className = "msg user";
+  m.innerHTML = `<div class="bubble"></div>`;
+  m.firstChild.textContent = text;
+  if (names.length) { const s = document.createElement("div"); s.className = "note"; s.textContent = "📎 " + names.join(", "); m.firstChild.appendChild(s); }
+  chat.appendChild(m); scroll(true);
+}
+function addAI() {
+  const m = document.createElement("div");
+  m.className = "msg ai";
+  m.innerHTML = `<div class="bubble"></div>`;
+  chat.appendChild(m); scroll(true);
+  return m.firstChild;
+}
+const ICONS = { xlsx: "📊", docx: "📄", html: "🌐", py: "🐍", js: "📜", csv: "📊", json: "🧾", sql: "🗄️", bas: "📊" };
+function fileCard(bubble, name, blob, desc, text) {
+  files.set(name, { blob, text });
+  const ext = name.split(".").pop().toLowerCase();
+  const card = document.createElement("div");
+  card.className = "file";
+  card.innerHTML = `<span class="ic">${ICONS[ext] || "💾"}</span><div class="nm"><b></b><span></span></div>`;
+  card.querySelector("b").textContent = name;
+  card.querySelector(".nm span").textContent = (desc ? desc + " · " : "") + Math.max(1, Math.round(blob.size / 1024)) + " KB";
+  if (ext === "html" || ext === "htm") {
+    const pv = document.createElement("button"); pv.className = "sec"; pv.textContent = t("preview");
+    pv.onclick = () => window.open(URL.createObjectURL(new Blob([text], { type: "text/html" })), "_blank");
+    card.appendChild(pv);
+  }
+  const dl = document.createElement("button"); dl.textContent = t("download");
+  dl.onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  card.appendChild(dl);
+  bubble.appendChild(card); scroll();
+}
+
+// ---------- File builders ----------
+const safeName = (n, ext) => { n = String(n || "file").replace(/[\\/:*?"<>|]+/g, "_").trim() || "file"; return ext && !n.toLowerCase().endsWith(ext) ? n + ext : n; };
+
+async function buildExcel(inp) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Code AI";
+  const used = new Set();
+  for (const sh of inp.sheets) {
+    let name = String(sh.name || "Sheet").replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || "Sheet";
+    while (used.has(name.toLowerCase())) name = name.slice(0, 28) + "_" + used.size;
+    used.add(name.toLowerCase());
+    const ws = wb.addWorksheet(name, { views: [{ rightToLeft: !!sh.rtl, state: sh.header === false ? "normal" : "frozen", ySplit: sh.header === false ? 0 : 1 }] });
+    const rows = Array.isArray(sh.rows) ? sh.rows : [];
+    rows.forEach((r, ri) => {
+      (Array.isArray(r) ? r : [r]).forEach((v, ci) => {
+        const cell = ws.getCell(ri + 1, ci + 1);
+        if (typeof v === "string" && v.startsWith("=") && v.length > 1) cell.value = { formula: v.slice(1) };
+        else if (v && typeof v === "object") cell.value = v.formula ? { formula: String(v.formula).replace(/^=/, "") } : (v.value ?? null);
+        else cell.value = v ?? null;
+      });
+    });
+    const ncols = Math.max(0, ...rows.map(r => Array.isArray(r) ? r.length : 1));
+    for (let c = 1; c <= ncols; c++) {
+      const w = sh.column_widths && sh.column_widths[c - 1];
+      if (w) ws.getColumn(c).width = w;
+      else {
+        let max = 8;
+        rows.forEach(r => { const v = Array.isArray(r) ? r[c - 1] : null; if (v != null && !(typeof v === "string" && v.startsWith("="))) max = Math.max(max, String(v).length + 2); });
+        ws.getColumn(c).width = Math.min(max, 50);
+      }
+    }
+    if (sh.number_formats) for (const [col, fmt] of Object.entries(sh.number_formats)) {
+      try { ws.getColumn(col).eachCell((cell, rn) => { if (sh.header === false || rn > 1) cell.numFmt = fmt; }); } catch {}
+    }
+    if (sh.header !== false && rows.length && ncols) {
+      const hr = ws.getRow(1);
+      hr.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      hr.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+      for (let c = 1; c <= ncols; c++) hr.getCell(c).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F4E78" } };
+      ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: ncols } };
+    }
+    ws.eachRow(row => row.eachCell(cell => { cell.border = { top: { style: "thin", color: { argb: "FFD0D7E2" } }, bottom: { style: "thin", color: { argb: "FFD0D7E2" } }, left: { style: "thin", color: { argb: "FFD0D7E2" } }, right: { style: "thin", color: { argb: "FFD0D7E2" } } }; }));
+  }
+  const buf = await wb.xlsx.writeBuffer();
+  return new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
+async function buildWord(inp) {
+  const D = docxLib, rtl = !!inp.rtl;
+  const runs = (text, extra = {}) => String(text || "").split(/(\*\*[^*]+\*\*)/).filter(Boolean).map(part => {
+    const bold = /^\*\*[^*]+\*\*$/.test(part);
+    const b = !!(bold || extra.bold);
+    return new D.TextRun({ text: bold ? part.slice(2, -2) : part, bold: b, boldComplexScript: b, rightToLeft: rtl, font: "Arial", size: extra.size, sizeComplexScript: extra.size });
+  });
+  const P = (text, opts = {}, extra = { size: opts.heading ? undefined : 24 }) => new D.Paragraph({ children: runs(text, extra), bidirectional: rtl, ...opts });
+  const children = [];
+  for (const b of inp.blocks) {
+    switch (b.type) {
+      case "title": children.push(P(b.text, { heading: D.HeadingLevel.TITLE })); break;
+      case "heading1": children.push(P(b.text, { heading: D.HeadingLevel.HEADING_1 })); break;
+      case "heading2": children.push(P(b.text, { heading: D.HeadingLevel.HEADING_2 })); break;
+      case "heading3": children.push(P(b.text, { heading: D.HeadingLevel.HEADING_3 })); break;
+      case "bullet": children.push(P(b.text, { bullet: { level: 0 } })); break;
+      case "numbered": children.push(P(b.text, { numbering: { reference: "num", level: 0 } })); break;
+      case "page_break": children.push(new D.Paragraph({ children: [new D.PageBreak()] })); break;
+      case "table": {
+        const rows = (b.rows || []).filter(r => Array.isArray(r) && r.length);
+        if (!rows.length) break;
+        const n = Math.max(...rows.map(r => r.length));
+        children.push(new D.Table({
+          width: { size: 100, type: D.WidthType.PERCENTAGE },
+          visuallyRightToLeft: rtl,
+          rows: rows.map((r, ri) => new D.TableRow({
+            tableHeader: ri === 0,
+            children: Array.from({ length: n }, (_, ci) => new D.TableCell({
+              shading: ri === 0 ? { fill: "D9E2F3", type: D.ShadingType.CLEAR, color: "auto" } : undefined,
+              children: [P(r[ci] ?? "", {}, { bold: ri === 0, size: 22 })]
+            }))
+          }))
+        }));
+        children.push(new D.Paragraph({ children: [] }));
+        break;
+      }
+      default: children.push(P(b.text));
+    }
+  }
+  const doc = new D.Document({
+    creator: "Code AI",
+    styles: { default: { document: { run: { font: "Arial", size: 24, sizeComplexScript: 24 } } } },
+    numbering: { config: [{ reference: "num", levels: [{ level: 0, format: D.LevelFormat.DECIMAL, text: "%1.", alignment: D.AlignmentType.START }] }] },
+    sections: [{ properties: {}, children }]
+  });
+  return D.Packer.toBlob(doc);
+}
+
+const MIME = { html: "text/html", htm: "text/html", css: "text/css", js: "text/javascript", json: "application/json", csv: "text/csv", md: "text/markdown", py: "text/x-python", xml: "application/xml", svg: "image/svg+xml" };
+
+// Validate the tool input (eager streaming means the API does not), then build the file.
+async function runTool(block, bubble) {
+  const i = block.input || {};
+  try {
+    if (block.name === "create_file") {
+      if (typeof i.filename !== "string" || typeof i.content !== "string") throw new Error("filename and content must be strings");
+      const name = safeName(i.filename), ext = name.split(".").pop().toLowerCase();
+      const blob = new Blob([i.content], { type: (MIME[ext] || "text/plain") + ";charset=utf-8" });
+      fileCard(bubble, name, blob, i.description, i.content);
+      return `Created ${name} (${i.content.length} characters). The user sees a download button.`;
+    }
+    if (block.name === "create_excel") {
+      if (typeof i.filename !== "string" || !Array.isArray(i.sheets) || !i.sheets.length || !i.sheets.every(s => s && Array.isArray(s.rows))) throw new Error("filename (string) and sheets (array, each with rows) are required");
+      const name = safeName(i.filename, ".xlsx");
+      fileCard(bubble, name, await buildExcel(i), i.description);
+      return `Created ${name} with sheets: ${i.sheets.map(s => s.name).join(", ")}.`;
+    }
+    if (block.name === "create_word") {
+      if (typeof i.filename !== "string" || !Array.isArray(i.blocks) || !i.blocks.every(b => b && typeof b.type === "string")) throw new Error("filename (string) and blocks (array of {type,...}) are required");
+      const name = safeName(i.filename, ".docx");
+      fileCard(bubble, name, await buildWord(i), i.description);
+      return `Created ${name} with ${i.blocks.length} blocks.`;
+    }
+    throw new Error("Unknown tool " + block.name);
+  } catch (e) {
+    return { error: "Tool failed: " + e.message + ". Fix the input and call the tool again." };
+  }
+}
+
+// ---------- Attachments ----------
+const readAs = (file, how) => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r[how](file); });
+async function excelToText(file) {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await readAs(file, "readAsArrayBuffer"));
+  let out = "";
+  wb.eachSheet(ws => {
+    out += `\n## Sheet: ${ws.name}\n`;
+    ws.eachRow((row, rn) => {
+      const cells = [];
+      row.eachCell({ includeEmpty: false }, cell => {
+        const v = cell.value;
+        const shown = v && typeof v === "object" ? (v.formula ? "=" + v.formula : v.richText ? v.richText.map(x => x.text).join("") : v.text ?? v.result ?? JSON.stringify(v)) : v;
+        cells.push(`${cell.address}: ${shown}`);
+      });
+      if (cells.length) out += cells.join(" | ") + "\n";
+    });
+  });
+  return out.slice(0, 200000);
+}
+$("attBtn").onclick = () => $("fileIn").click();
+$("fileIn").onchange = async e => {
+  for (const f of e.target.files) {
+    if (f.size > 20 * 1024 * 1024) { alert(t("tooBig") + f.name); continue; }
+    const ext = f.name.split(".").pop().toLowerCase();
+    try {
+      if (f.type.startsWith("image/")) {
+        const data = (await readAs(f, "readAsDataURL")).split(",")[1];
+        pending.push({ name: f.name, block: { type: "image", source: { type: "base64", media_type: f.type, data } } });
+      } else if (ext === "pdf") {
+        const data = (await readAs(f, "readAsDataURL")).split(",")[1];
+        pending.push({ name: f.name, block: { type: "document", source: { type: "base64", media_type: "application/pdf", data } } });
+      } else if (ext === "xlsx") {
+        pending.push({ name: f.name, block: { type: "text", text: `${t("attachRead")}: ${f.name} (Excel workbook, cell by cell)\n${await excelToText(f)}` } });
+      } else {
+        pending.push({ name: f.name, block: { type: "text", text: `${t("attachRead")}: ${f.name}\n\`\`\`\n${(await readAs(f, "readAsText")).slice(0, 200000)}\n\`\`\`` } });
+      }
+    } catch (err) { alert(t("err") + f.name); }
+  }
+  e.target.value = ""; drawChips();
+};
+function drawChips() {
+  const box = $("chips"); box.innerHTML = "";
+  pending.forEach((p, i) => { const c = document.createElement("span"); c.className = "chip"; c.textContent = p.name; const x = document.createElement("button"); x.textContent = "✕"; x.onclick = () => { pending.splice(i, 1); drawChips(); }; c.appendChild(x); box.appendChild(c); });
+}
+
+// ---------- Talking to Claude ----------
+function errText(e) {
+  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return t("errAuth");
+  if (e instanceof Anthropic.RateLimitError) return t("errRate");
+  if (e instanceof Anthropic.APIConnectionError) return t("errNet");
+  return t("err") + (e && e.message ? e.message : e);
+}
+
+async function send() {
+  if (busy) { controller && controller.abort(); return; }
+  const text = input.value.trim();
+  if (!text && !pending.length) return;
+  const c = cfg();
+  if (!c.key) { $("setBtn").click(); alert(t("needKey")); return; }
+
+  const content = pending.map(p => p.block);
+  if (text) content.push({ type: "text", text });
+  addUser(text, pending.map(p => p.name));
+  const startLen = history.length;
+  history.push({ role: "user", content });
+  input.value = ""; pending = []; drawChips(); autosize();
+
+  busy = true; sendBtn.textContent = "■";
+  const client = new Anthropic({ apiKey: c.key, dangerouslyAllowBrowser: true, maxRetries: 2 });
+  const bubble = addAI();
+
+  try {
+    for (let step = 0; step < 15; step++) {
+      const think = document.createElement("div"); think.className = "think"; think.hidden = true;
+      const status = document.createElement("div"); status.className = "status"; status.textContent = t("thinking");
+      const out = document.createElement("div");
+      bubble.append(think, out, status);
+      let txt = "";
+
+      controller = new AbortController();
+      const stream = client.beta.messages.stream({
+        model: c.model,
+        max_tokens: 64000,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        thinking: { type: "adaptive", display: "summarized" },
+        output_config: { effort: c.effort },
+        system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+        tools: TOOLS,
+        messages: history,
+      }, { signal: controller.signal });
+
+      let msg;
+      try {
+        for await (const ev of stream) {
+          if (ev.type === "content_block_start" && ev.content_block.type === "tool_use") status.textContent = t("making") + "…";
+          if (ev.type === "content_block_delta") {
+            if (ev.delta.type === "text_delta") { txt += ev.delta.text; out.replaceChildren(md(txt)); status.textContent = ""; scroll(); }
+            else if (ev.delta.type === "thinking_delta") { think.hidden = false; think.textContent += ev.delta.thinking; think.scrollTop = think.scrollHeight; }
+          }
+        }
+        msg = await stream.finalMessage();
+      } catch (e) {
+        if (e instanceof Anthropic.APIError || e instanceof Anthropic.APIUserAbortError || (e && e.name === "AbortError")) throw e;
+        // The tool input could not be parsed as JSON: drop this turn and ask again once.
+        status.textContent = "";
+        if (step < 14) { history.push({ role: "user", content: [{ type: "text", text: "Your last tool call had invalid JSON input and was not run. Please call the tool again with valid input." }] }); continue; }
+        throw e;
+      }
+      status.remove();
+      if (!think.textContent) think.remove();
+
+      if (msg.stop_reason === "refusal") {
+        history.length = startLen;   // forget the refused turn so the chat can continue
+        out.appendChild(Object.assign(document.createElement("p"), { className: "err", textContent: t("refused") }));
+        break;
+      }
+      history.push({ role: "assistant", content: msg.content });
+
+      const uses = msg.content.filter(b => b.type === "tool_use");
+      if (!uses.length) break;
+
+      const results = [];
+      for (const u of uses) {
+        if (msg.stop_reason === "max_tokens") {
+          results.push({ type: "tool_result", tool_use_id: u.id, is_error: true, content: "The output was cut off before this tool call finished, so it was not run. Split the work into smaller files and try again." });
+          continue;
+        }
+        const s = document.createElement("div"); s.className = "status"; s.textContent = t("making") + (u.input && u.input.filename || ""); bubble.appendChild(s);
+        const r = await runTool(u, bubble);
+        s.remove();
+        results.push(typeof r === "string"
+          ? { type: "tool_result", tool_use_id: u.id, content: r }
+          : { type: "tool_result", tool_use_id: u.id, is_error: true, content: r.error });
+      }
+      history.push({ role: "user", content: results });
+    }
+  } catch (e) {
+    bubble.querySelectorAll(".status").forEach(s => s.remove());
+    const aborted = e instanceof Anthropic.APIUserAbortError || (e && e.name === "AbortError");
+    // Keep history valid: drop a trailing assistant turn that asked for tools we never answered.
+    const last = history[history.length - 1];
+    if (last && last.role === "user" && history.length === startLen + 1) history.length = startLen;
+    else if (last && last.role === "assistant" && last.content.some(b => b.type === "tool_use")) history.pop();
+    const p = document.createElement("p"); p.className = "err"; p.textContent = aborted ? t("stopped") : errText(e);
+    bubble.appendChild(p);
+  } finally {
+    busy = false; controller = null; sendBtn.textContent = "➤"; scroll();
+  }
+}
+
+// ---------- Input ----------
+function autosize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 180) + "px"; }
+input.addEventListener("input", autosize);
+input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && window.matchMedia("(pointer:fine)").matches) { e.preventDefault(); send(); } });
+sendBtn.onclick = send;
+$("newBtn").onclick = () => {
+  if (busy) return;
+  if (history.length && !confirm(t("confirmNew"))) return;
+  history = []; files.clear(); pending = []; drawChips(); showWelcome();
+};
+
+// ---------- Install as an app ----------
+let installText = t("instTxt"), deferred = null;
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+const box = $("install");
+if (!standalone && !localStorage.getItem("cai_inst_x")) {
+  window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; box.hidden = false; });
+  window.addEventListener("appinstalled", () => { box.hidden = true; });
+  if (/iphone|ipad|ipod/i.test(navigator.userAgent)) { box.hidden = false; $("instGo").hidden = true; installText = t("instIos"); }
+}
+$("instGo").onclick = async () => {
+  if (deferred) { deferred.prompt(); await deferred.userChoice; deferred = null; box.hidden = true; }
+  else { installText = t("instOther"); $("instTxt").innerHTML = installText; }
+};
+$("instX").onclick = () => { box.hidden = true; localStorage.setItem("cai_inst_x", "1"); };
+
+applyLang();
+if (!cfg().key) setTimeout(() => $("setBtn").click(), 400);
+</script>
+</body>
+</html>
